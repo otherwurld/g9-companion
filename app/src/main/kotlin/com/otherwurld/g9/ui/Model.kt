@@ -44,18 +44,26 @@ class LivePad {
     var dx by mutableFloatStateOf(0f); var dy by mutableFloatStateOf(0f)
 }
 
+/** What can be seen and tapped on a side. Each back button only exists on the back. */
+fun Layer.shows(c: Ctl) = if (this == Layer.BACK) c.back != null || c in shoulders else c.back == null
+
 enum class Link(val label: String) {
     NONE("Controller not connected"), NEEDS_PERMISSION("Allow USB access"), READING("Reading the controller"),
     READY("Connected"), XBOX("Xbox mode"), DS5("PS5 mode"), ERROR("Couldn't read the controller"),
 }
+
+/** Which side of the controller is drawn, and which set of labels it carries. */
+enum class Layer(val label: String) { FRONT("Front"), BACK("Back"), VIEW("View + button") }
+
+enum class Finish(val label: String) { SILVER("Silver"), BLACK("Black") }
 
 data class UiState(
     val link: Link = Link.NONE,
     val name: String = "Legion G9",
     val config: G9Config = G9Config(),
     val selected: Ctl? = null,
-    /** Show what buttons do while View is held, instead of on their own. */
-    val viewHeld: Boolean = false,
+    val layer: Layer = Layer.FRONT,
+    val finish: Finish = Finish.SILVER,
     val shortcuts: Map<Ctl, TabletAction> = defaultShortcuts,
     val shortcutsOn: Boolean = false,
     val message: String? = null,

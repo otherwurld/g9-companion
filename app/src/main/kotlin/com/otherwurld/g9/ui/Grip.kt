@@ -5,14 +5,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -21,233 +17,293 @@ import androidx.compose.ui.unit.sp
 import com.otherwurld.g9.protocol.G9Config
 import com.otherwurld.g9.protocol.RingEffect
 
+/** The grip's height for a width of 1, measured from a photo of the controller. */
+const val GRIP_RATIO = 1.90f
+/** How far the shoulder buttons stand above the body, as a share of its height. */
+const val SHOULDER = 0.16f
+
+/** A closed path through [p] with each corner rounded by [r]. */
+private fun rounded(p: List<Offset>, r: Float) = Path().apply {
+    for (i in p.indices) {
+        val prev = p[(i + p.size - 1) % p.size]; val cur = p[i]; val next = p[(i + 1) % p.size]
+        val a = cur + (prev - cur) * (r / (prev - cur).getDistance()).coerceAtMost(0.5f)
+        val b = cur + (next - cur) * (r / (next - cur).getDistance()).coerceAtMost(0.5f)
+        if (i == 0) moveTo(a.x, a.y) else lineTo(a.x, a.y)
+        quadraticBezierTo(cur.x, cur.y, b.x, b.y)
+    }
+    close()
+}
+
 /**
- * Where everything sits on one grip. Built once per size; [x] and [y] are fractions of the
- * grip's body measured from its OUTER edge, so the two sides share one set of numbers.
+ * Where everything sits on one grip, measured from photos of the front and the back of the G9.
+ * Positions are shares of the grip's box counted from its OUTER edge. The back is drawn as if you
+ * could see through the controller, so what your left hand holds stays on the left.
  */
-class GripShape(val left: Boolean, val body: Rect) {
-    private val w = body.width
-    private val h = body.height
+class GripShape(val left: Boolean, val body: Rect, val back: Boolean) {
+    val w = body.width
+    val h = body.height
     fun at(x: Float, y: Float) = Offset(if (left) body.left + w * x else body.right - w * x, body.top + h * y)
+    private fun all(vararg v: Float) = v.toList().chunked(2).map { (x, y) -> at(x, y) }
 
-    val stickR = w * 0.165f
-    val capR = w * 0.068f
-    val faceR = w * 0.082f
-    val stick = if (left) at(0.44f, 0.20f) else at(0.50f, 0.475f)
-    val cluster = if (left) at(0.50f, 0.475f) else at(0.44f, 0.20f)
-    val upperSmall = at(0.85f, 0.085f)
-    val lowerSmall = at(0.84f, 0.665f)
-    val paddleSize = Size(w * 0.34f, h * 0.072f)
-    val paddleHi = at(0.52f, 0.755f)
-    val paddleLo = at(0.56f, 0.865f)
+    val inner = if (left) body.right else body.left
+    val dir = if (left) 1f else -1f
 
-    val outline = Path().apply {
-        val out = CornerRadius(w * 0.56f, w * 0.50f)
-        val outLow = CornerRadius(w * 0.60f, w * 0.66f)
-        val inner = CornerRadius(w * 0.05f)
-        addRoundRect(
-            if (left) RoundRect(body, out, inner, inner, outLow) else RoundRect(body, inner, out, outLow, inner),
-        )
-    }
-    val bumper = shoulder(0.20f, 0.96f, -0.052f, 0.040f, 0.10f)
-    val trigger = shoulder(0.30f, 0.86f, -0.150f, -0.064f, 0.16f)
+    val stickR = w * 0.178f
+    val capR = w * 0.054f
+    val homeR = w * 0.060f
+    val faceR = w * 0.076f
+    val faceD = w * 0.148f
+    val stick = if (left) at(0.332f, 0.206f) else at(0.618f, 0.381f)
+    val cluster = if (left) at(0.589f, 0.385f) else at(0.382f, 0.218f)
+    val upperSmall = at(0.682f, 0.105f)
+    val lowerSmall = if (left) at(0.682f, 0.593f) else at(0.664f, 0.580f)
+    val paddleHi = rounded(all(0.50f, 0.325f, 0.70f, 0.405f, 0.70f, 0.520f, 0.50f, 0.435f), w * 0.03f)
+    val paddleLo = rounded(all(0.50f, 0.485f, 0.70f, 0.570f, 0.70f, 0.685f, 0.50f, 0.595f), w * 0.03f)
+    val backBumper = rounded(all(0.13f, 0.130f, 0.19f, 0.072f, 0.34f, 0.036f, 0.69f, 0.006f, 0.69f, 0.052f, 0.31f, 0.090f), w * 0.02f)
+    val backTrigger = rounded(all(0.125f, 0.142f, 0.31f, 0.100f, 0.69f, 0.062f, 0.69f, 0.105f, 0.61f, 0.128f, 0.28f, 0.184f), w * 0.02f)
+    val seam = at(0.826f, 0f).x
+
+    /** The front plate, inside the darker moulded grip. */
+    val plate = rounded(all(1.20f, 0f, 0.80f, 0f, 0.20f, 0.066f, 0.125f, 0.14f, 0.175f, 0.47f, 0.285f, 0.70f, 0.53f, 0.872f, 0.80f, 0.938f, 1.20f, 0.938f), w * 0.06f)
+    val bumper = rounded(all(0.055f, 0.14f, 0.12f, 0.010f, 0.25f, -0.048f, 0.86f, -0.078f, 0.86f, 0.03f, 0.25f, 0.12f), w * 0.045f)
+    val trigger = rounded(all(0.16f, -0.060f, 0.30f, -0.130f, 0.78f, -0.158f, 0.78f, -0.090f, 0.30f, -0.064f), w * 0.045f)
+    val slot = RoundRect(Rect(at(0.818f, 0.212f), 0f).let { Rect(it.left - w * 0.019f, it.top - h * 0.072f, it.left + w * 0.019f, it.top + h * 0.072f) }, CornerRadius(w * 0.019f))
+    val rail = rounded(all(1f, 0.395f, 0.86f, 0.475f, 0.86f, 0.690f, 1f, 0.775f), w * 0.01f)
     val light = Path().apply {
-        val a = at(0.062f, 0.60f); val b = at(0.105f, 0.775f); val c = at(0.30f, 0.925f)
-        moveTo(a.x, a.y); quadraticBezierTo(b.x, b.y, c.x, c.y)
+        val a = at(0.250f, 0.469f); val b = at(0.350f, 0.686f); val c = at(0.606f, 0.846f)
+        val p = b + (a - b) * 0.10f; val q = b + (c - b) * 0.10f
+        moveTo(a.x, a.y); lineTo(p.x, p.y); quadraticBezierTo(b.x, b.y, q.x, q.y); lineTo(c.x, c.y)
     }
 
-    private fun shoulder(x0: Float, x1: Float, y0: Float, y1: Float, slope: Float) = Path().apply {
-        val p = listOf(at(x0 + slope, y0), at(x1, y0), at(x1, y1), at(x0, y1))
-        val r = w * 0.035f
-        // rounded corners by cutting each one with a quadratic
-        for (i in p.indices) {
-            val prev = p[(i + 3) % 4]; val cur = p[i]; val next = p[(i + 1) % 4]
-            val a = cur + (prev - cur) * (r / (prev - cur).getDistance()).coerceAtMost(0.5f)
-            val b = cur + (next - cur) * (r / (next - cur).getDistance()).coerceAtMost(0.5f)
-            if (i == 0) moveTo(a.x, a.y) else lineTo(a.x, a.y)
-            quadraticBezierTo(cur.x, cur.y, b.x, b.y)
-        }
-        close()
-    }
-
-    fun face(c: Ctl): Offset = cluster + (w * 0.158f).let { d ->
-        when (c) { Ctl.Y -> Offset(0f, -d); Ctl.A -> Offset(0f, d); Ctl.X -> Offset(-d, 0f); else -> Offset(d, 0f) }
+    fun face(c: Ctl): Offset = cluster + when (c) {
+        Ctl.Y -> Offset(0f, -faceD); Ctl.A -> Offset(0f, faceD); Ctl.X -> Offset(-faceD, 0f); else -> Offset(faceD, 0f)
     }
 
     /** The point a label's line starts from. */
-    fun anchor(c: Ctl): Offset = when (c) {
-        Ctl.LT, Ctl.RT -> at(0.86f, -0.107f)
-        Ctl.LB, Ctl.RB -> at(0.96f, -0.026f)
+    fun anchor(c: Ctl): Offset = if (back) when (c) {
+        Ctl.LB, Ctl.RB -> at(0.69f, 0.029f)
+        Ctl.LT, Ctl.RT -> at(0.69f, 0.083f)
+        Ctl.L4, Ctl.R4 -> at(0.70f, 0.462f)
+        else -> at(0.70f, 0.628f)
+    } else when (c) {
+        Ctl.LT, Ctl.RT -> at(0.78f, -0.124f)
+        Ctl.LB, Ctl.RB -> at(0.86f, -0.040f)
         Ctl.VIEW, Ctl.MENU -> upperSmall
         Ctl.LS, Ctl.RS -> stick
         Ctl.DPAD -> cluster
         Ctl.A, Ctl.B, Ctl.X, Ctl.Y -> face(c)
-        Ctl.M, Ctl.HOME -> lowerSmall
-        Ctl.L4, Ctl.R4 -> paddleHi
-        Ctl.L5, Ctl.R5 -> paddleLo
+        else -> lowerSmall
     }
 
-    /**
-     * The line from a control to the inner edge of the grip. B sits behind X, so its line
-     * goes through the gap between X and Y.
-     */
+    /** B sits behind X, so its line goes through the gap between X and Y. */
     fun lead(c: Ctl): List<Offset> {
-        val dir = if (left) 1f else -1f
-        val a = anchor(c)
-        val start = Offset(a.x + dir * rim(c), a.y)
-        if (c != Ctl.B) return listOf(start)
-        val d = w * 0.158f
-        return listOf(start, cluster + Offset(-d * 0.02f, 0f), cluster + Offset(-d * 0.70f, -d * 0.74f))
+        val start = anchor(c) + Offset(dir * rim(c), 0f)
+        return if (c != Ctl.B) listOf(start)
+        else listOf(start, cluster, cluster + Offset(-faceD * 0.72f, -faceD * 0.74f))
     }
 
     /** How far from the anchor the control's edge is, so lines start at the rim and not the centre. */
     fun rim(c: Ctl): Float = when (c) {
-        Ctl.LS, Ctl.RS -> stickR * 1.16f
-        Ctl.DPAD -> w * 0.215f
+        Ctl.LS, Ctl.RS -> stickR
+        Ctl.DPAD -> w * 0.190f
         Ctl.A, Ctl.B, Ctl.X, Ctl.Y -> faceR
-        Ctl.VIEW, Ctl.MENU, Ctl.M, Ctl.HOME -> capR
-        Ctl.L4, Ctl.R4, Ctl.L5, Ctl.R5 -> paddleSize.width / 2
+        Ctl.VIEW, Ctl.MENU, Ctl.M -> capR
+        Ctl.HOME -> homeR * 1.15f
         else -> 0f
     }
 
     fun hit(p: Offset): Ctl? {
-        val mine = Ctl.entries.filter { it.left == left }
-        if (trigger.getBounds().inflate(w * 0.02f).contains(p)) return if (left) Ctl.LT else Ctl.RT
-        if (bumper.getBounds().contains(p)) return if (left) Ctl.LB else Ctl.RB
-        return mine.filter { it != Ctl.LT && it != Ctl.RT && it != Ctl.LB && it != Ctl.RB }
-            .map { it to (anchor(it) - p).getDistance() / (rim(it) + w * 0.05f) }
+        if (back) return listOf(
+            backBumper to (if (left) Ctl.LB else Ctl.RB), backTrigger to (if (left) Ctl.LT else Ctl.RT),
+            paddleHi to (if (left) Ctl.L4 else Ctl.R4), paddleLo to (if (left) Ctl.L5 else Ctl.R5),
+        ).map { (path, c) -> c to path.getBounds() }.filter { it.second.inflate(w * 0.03f).contains(p) }
+            .minByOrNull { (it.second.center - p).getDistance() }?.first
+        if (p.y < at(0f, 0.055f).y) {
+            if (trigger.getBounds().inflate(w * 0.03f).contains(p) && p.y < at(0f, -0.080f).y) return if (left) Ctl.LT else Ctl.RT
+            if (bumper.getBounds().contains(p)) return if (left) Ctl.LB else Ctl.RB
+        }
+        return Ctl.entries.filter { it.left == left && it.back == null && it !in shoulders }
+            .map { it to (anchor(it) - p).getDistance() / (rim(it) + w * 0.06f) }
             .filter { it.second <= 1f }.minByOrNull { it.second }?.first
     }
 }
 
-private val bodyTop = Color(0xFF2B3139)
-private val bodyLow = Color(0xFF161A1F)
-private val capTop = Color(0xFF3A424C)
-private val capLow = Color(0xFF20262D)
+val shoulders = setOf(Ctl.LT, Ctl.LB, Ctl.RT, Ctl.RB)
+
+/** The colours of one finish of the controller. */
+class Skin(val plateHi: Color, val plate: Color, val plateLow: Color, val grip: Color, val gripLow: Color, val line: Color, val edge: Float, val dish: List<Color>, val rail: Color)
+
+fun skinOf(f: Finish) = when (f) {
+    Finish.SILVER -> Skin(Color(0xFFDCDDE1), Color(0xFFC3C5CB), Color(0xFFB0B3BC), Color(0xFF9A9DAB), Color(0xFF6E7180), Color(0xFF3B3F48), 0.10f, listOf(Color(0xFF8F929B), Color(0xFFECEDEF)), Color(0xFF55585F))
+    Finish.BLACK -> Skin(Color(0xFF454950), Color(0xFF33363C), Color(0xFF26292E), Color(0xFF2A2D32), Color(0xFF191B1F), Color(0xFF9AA2AD), 0.20f, listOf(Color(0xFF1B1D21), Color(0xFF5A5F67)), Color(0xFF1C1E22))
+}
+
+private val black = Color(0xFF15171A)
+private val blackHi = Color(0xFF34383D)
+private val print = Color(0xFFB9BDC4)
+
+private fun outline(l: GripShape, r: GripShape): Path {
+    fun side(g: GripShape, pts: List<Pair<Float, Float>>) = pts.map { (x, y) -> g.at(x, y) }
+    val down = listOf(0.80f to 0f, 0.20f to 0.066f, 0.115f to 0.125f, 0.07f to 0.40f, 0.0f to 0.70f, 0.012f to 0.845f, 0.155f to 0.968f, 0.42f to 0.996f, 0.82f to 1f)
+    return rounded(side(l, down) + side(r, down.reversed()), l.w * 0.13f)
+}
+
+/** The one-piece frame: both grips, and the lips above and below the tablet that join them. */
+fun DrawScope.drawFrame(l: GripShape, r: GripShape, screen: Rect, skin: Skin) {
+    val w = l.w; val b = Rect(l.body.left, l.body.top, r.body.right, r.body.bottom)
+    val outline = outline(l, r)
+    drawPath(outline, Brush.verticalGradient(0f to skin.grip, 0.55f to skin.grip, 1f to skin.gripLow, startY = b.top, endY = b.bottom))
+    drawPath(outline, Brush.horizontalGradient(0f to Color.White.copy(alpha = 0.16f), 0.05f to Color.Transparent, 0.95f to Color.Transparent, 1f to Color.White.copy(alpha = 0.16f), startX = b.left, endX = b.right))
+    drawPath(outline, Color.White.copy(alpha = skin.edge), style = Stroke(w * 0.006f))
+    val face = Brush.verticalGradient(0f to skin.plateHi, 0.10f to skin.plate, 1f to skin.plateLow, startY = b.top, endY = b.bottom)
+    drawPath(l.plate, face); drawPath(r.plate, face)
+    drawRect(face, Offset(l.inner, b.top), Size(r.inner - l.inner, b.height * 0.938f))
+    drawPath(l.rail, skin.rail); drawPath(r.rail, skin.line.copy(alpha = 0.30f), style = Stroke(w * 0.004f))
+    for (g in listOf(l, r)) drawRoundRect(Color(0xFF17191C), g.slot.let { Offset(it.left, it.top) }, Size(g.slot.width, g.slot.height), CornerRadius(w * 0.019f))
+    // USB port and headphone jack in the bottom lip
+    drawRoundRect(black, Offset(b.center.x - w * 0.09f, b.top + b.height * 0.963f), Size(w * 0.18f, b.height * 0.022f), CornerRadius(w * 0.03f))
+    drawOval(black, r.at(0.73f, 0.962f) - Offset(w * 0.03f, 0f), Size(w * 0.06f, b.height * 0.018f))
+    // the tablet
+    val cr = CornerRadius(w * 0.035f)
+    drawRoundRect(Color(0xFF3F4249), screen.topLeft - Offset(w * 0.012f, w * 0.012f), Size(screen.width + w * 0.024f, screen.height + w * 0.024f), cr)
+    drawRoundRect(Ink.page, screen.topLeft, screen.size, cr)
+}
+
+/** The back: moulded grips with the shoulder and back buttons, either side of the tablet's cover. */
+fun DrawScope.drawBack(l: GripShape, r: GripShape, live: LivePad, skin: Skin, text: TextMeasurer, font: TextStyle, glow: (Ctl) -> Float) {
+    val w = l.w; val b = Rect(l.body.left, l.body.top, r.body.right, r.body.bottom)
+    val outline = outline(l, r)
+    drawPath(outline, Brush.verticalGradient(0f to skin.plate, 0.5f to skin.grip, 1f to skin.gripLow, startY = b.top, endY = b.bottom))
+    for (g in listOf(l, r)) {
+        // the swell of the palm grip, lit from above
+        val c = g.at(0.24f, 0.60f)
+        // Each side is clipped to itself: past its end a gradient keeps its last colour.
+        clipRect(left = if (g.left) b.left else g.seam, right = if (g.left) g.seam else b.right) {
+            drawPath(outline, Brush.radialGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), c, w * 0.42f))
+            val near = g.at(0.45f, 0f).x
+            val shade = listOf(Color.Transparent, Color.Black.copy(alpha = 0.36f))
+            drawPath(outline, Brush.horizontalGradient(if (g.left) shade else shade.reversed(), startX = minOf(near, g.seam), endX = maxOf(near, g.seam)))
+        }
+    }
+    drawRect(Color(0xFF14171B), Offset(l.seam, b.top), Size(r.seam - l.seam, b.height))
+    drawRect(Color.White.copy(alpha = 0.10f), Offset(l.seam, b.top), Size(r.seam - l.seam, b.height), style = Stroke(w * 0.005f))
+    drawPath(outline, Color.White.copy(alpha = skin.edge), style = Stroke(w * 0.006f))
+    for (g in listOf(l, r)) {
+        for ((x, y) in listOf(0.16f to 0.256f, 0.105f to 0.560f, 0.235f to 0.865f, 0.765f to 0.160f, 0.765f to 0.866f)) drawCircle(Color(0xFF0B0C0E), w * 0.024f, g.at(x, y))
+        fun part(c: Ctl, path: Path, k: Float, label: Offset, size: Float) {
+            val q = path.getBounds()
+            drawPath(path, Color.Black.copy(alpha = 0.55f), style = Stroke(w * 0.020f, join = StrokeJoin.Round))
+            drawPath(path, Brush.verticalGradient(listOf(lerp(Color(0xFF454A52), Ink.hot, k), lerp(Color(0xFF202328), Ink.hot, k)), q.top, q.bottom))
+            drawPath(path, Color.White.copy(alpha = 0.16f), style = Stroke(w * 0.005f))
+            caption(text, font, c.cap, label, size, lerp(Color(0xFFE2E5E9), Ink.onHot, k))
+        }
+        val lt = if (g.left) Ctl.LT else Ctl.RT; val lb = if (g.left) Ctl.LB else Ctl.RB
+        part(lt, g.backTrigger, maxOf(glow(lt), if (g.left) live.lt else live.rt), g.at(0.47f, 0.115f), w * 0.052f)
+        part(lb, g.backBumper, glow(lb), g.at(0.47f, 0.048f), w * 0.052f)
+        val hi = if (g.left) Ctl.L4 else Ctl.R4; val lo = if (g.left) Ctl.L5 else Ctl.R5
+        part(hi, g.paddleHi, glow(hi), g.at(0.60f, 0.421f), w * 0.078f)
+        part(lo, g.paddleLo, glow(lo), g.at(0.60f, 0.584f), w * 0.078f)
+    }
+}
+
+/** The shoulder buttons stand behind the frame, so they are drawn before it. */
+fun DrawScope.drawShoulders(g: GripShape, live: LivePad, text: TextMeasurer, font: TextStyle, glow: (Ctl) -> Float) {
+    val w = g.w; val pull = if (g.left) live.lt else live.rt
+    fun one(c: Ctl, path: Path, label: Offset, k: Float) {
+        val b = path.getBounds()
+        drawPath(path, Brush.verticalGradient(listOf(lerp(Color(0xFF454A55), Ink.hot, k), lerp(Color(0xFF1C1F25), Ink.hot, k * 0.92f)), b.top, b.bottom))
+        drawPath(path, Color.White.copy(alpha = 0.16f), style = Stroke(w * 0.005f))
+        caption(text, font, c.cap, label, w * 0.062f, lerp(print, Ink.onHot, k))
+    }
+    translate(top = pull * w * 0.05f) { one(if (g.left) Ctl.LT else Ctl.RT, g.trigger, g.at(0.55f, -0.106f), maxOf(glow(if (g.left) Ctl.LT else Ctl.RT), pull)) }
+    one(if (g.left) Ctl.LB else Ctl.RB, g.bumper, g.at(0.56f, -0.016f), glow(if (g.left) Ctl.LB else Ctl.RB))
+}
+
+private fun DrawScope.caption(m: TextMeasurer, font: TextStyle, s: String, at: Offset, size: Float, color: Color) {
+    val t = m.measure(s, font.copy(fontSize = (size / density / fontScale).sp, color = color))
+    drawText(t, topLeft = at - Offset(t.size.width / 2f, t.size.height / 2f))
+}
 
 /** [glow] gives how lit a control is, 0 to 1 (selected or pressed). */
-fun DrawScope.drawGrip(
-    g: GripShape, cfg: G9Config, live: LivePad, text: TextMeasurer, font: TextStyle, glow: (Ctl) -> Float,
-) {
-    val w = g.body.width
-    val thin = Stroke(w * 0.006f)
+fun DrawScope.drawControls(g: GripShape, skin: Skin, cfg: G9Config, live: LivePad, text: TextMeasurer, font: TextStyle, glow: (Ctl) -> Float) {
+    val w = g.w
     val ring = if (g.left) cfg.leftRing else cfg.rightRing
-    val lit = ring.effect != RingEffect.OFF
-    val lightCol = lightColor(ring.color)
-
-    fun mix(c: Color, k: Float) = androidx.compose.ui.graphics.lerp(c, Ink.hot, k)
-    fun fill(k: Float, top: Float, bottom: Float) =
-        Brush.verticalGradient(listOf(mix(capTop, k), mix(capLow, k * 0.92f)), top, bottom)
-    fun caption(s: String, at: Offset, size: Float, k: Float, base: Color = Ink.soft) {
-        val t = text.measure(s, font.copy(fontSize = (size / density / fontScale).sp, color = androidx.compose.ui.graphics.lerp(base, Ink.onHot, k)))
-        drawText(t, topLeft = at - Offset(t.size.width / 2f, t.size.height / 2f))
-    }
-
-    // light spilling from behind the grip, in the colour the controller is really showing
-    if (lit) {
-        val c = g.at(0.06f, 0.80f)
-        drawCircle(Brush.radialGradient(listOf(lightCol.copy(alpha = 0.30f), Color.Transparent), c, w * 1.25f), w * 1.25f, c)
-    }
-
-    // trigger (sinks as it is pulled) and bumper sit behind the body
-    val pull = if (g.left) live.lt else live.rt
-    val trig = if (g.left) Ctl.LT else Ctl.RT
-    val bump = if (g.left) Ctl.LB else Ctl.RB
-    translate(top = pull * w * 0.05f) {
-        val b = g.trigger.getBounds(); val k = maxOf(glow(trig), pull)
-        drawPath(g.trigger, fill(k, b.top, b.bottom)); drawPath(g.trigger, Color.White.copy(alpha = 0.10f), style = thin)
-        caption(trig.cap, b.center, w * 0.068f, k)
-    }
-    run {
-        val b = g.bumper.getBounds(); val k = glow(bump)
-        drawPath(g.bumper, fill(k, b.top, b.bottom)); drawPath(g.bumper, Color.White.copy(alpha = 0.10f), style = thin)
-        caption(bump.cap, Offset(b.center.x, b.top + b.height * 0.30f), w * 0.068f, k)
-    }
-
-    // body
-    drawPath(g.outline, Brush.verticalGradient(listOf(bodyTop, bodyLow), g.body.top, g.body.bottom))
-    drawPath(g.outline, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.04f)), g.body.top, g.body.bottom), style = thin)
-
-    // light strip
-    if (lit) {
-        for ((width, a) in listOf(0.085f to 0.10f, 0.055f to 0.18f, 0.033f to 0.35f))
-            drawPath(g.light, lightCol.copy(alpha = a), style = Stroke(w * width, cap = StrokeCap.Round))
-    }
-    drawPath(g.light, if (lit) lightCol else Color(0xFF0E1114), style = Stroke(w * 0.018f, cap = StrokeCap.Round))
-
+    fun fill(k: Float, top: Float, bottom: Float) = Brush.verticalGradient(listOf(lerp(blackHi, Ink.hot, k), lerp(black, Ink.hot, k)), top, bottom)
+    fun shadow(r: Float, o: Offset) = drawCircle(
+        Brush.radialGradient(0f to Color.Black.copy(alpha = 0.42f), 0.72f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, center = o + Offset(0f, r * 0.16f), radius = r * 1.32f), r * 1.32f, o + Offset(0f, r * 0.16f),
+    )
     fun round(c: Ctl, o: Offset, r: Float) {
-        val k = glow(c)
-        drawCircle(Color.Black.copy(alpha = 0.45f), r * 1.14f, o)
-        drawCircle(fill(k, o.y - r, o.y + r), r, o)
-        drawCircle(Color.White.copy(alpha = 0.12f), r, o, style = thin)
+        shadow(r, o)
+        drawCircle(fill(glow(c), o.y - r, o.y + r), r, o)
+        drawCircle(Color.White.copy(alpha = 0.14f), r * 0.97f, o, style = Stroke(w * 0.004f))
+    }
+
+    // light strip, set into a dark groove
+    run {
+        drawPath(g.light, Color(0xFF2A2D33), style = Stroke(w * 0.027f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (ring.effect != RingEffect.OFF) {
+            val b = g.light.getBounds()
+            val brush = if (ring.effect.usesLevel) Brush.verticalGradient(listOf(Color(0xFFFFE23D), Color(0xFF86F59A), Color(0xFF35DDF5)), b.top, b.bottom)
+            else SolidColor(lightColor(ring.color))
+            drawPath(g.light, brush, alpha = 0.22f, style = Stroke(w * 0.060f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(g.light, brush, style = Stroke(w * 0.016f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
     }
 
     // stick
     run {
         val c = if (g.left) Ctl.LS else Ctl.RS
         val k = glow(c); val r = g.stickR
-        val push = Offset(if (g.left) live.lx else live.rx, if (g.left) live.ly else live.ry) * (r * 0.30f)
-        drawCircle(Color(0xFF0A0C0F), r * 1.16f, g.stick)
-        drawCircle(Color.White.copy(alpha = 0.10f), r * 1.16f, g.stick, style = thin)
-        if (k > 0f) drawCircle(Ink.hot.copy(alpha = k), r * 1.16f, g.stick, style = Stroke(w * 0.014f))
+        val push = Offset(if (g.left) live.lx else live.rx, if (g.left) live.ly else live.ry) * (r * 0.26f)
+        drawCircle(Brush.verticalGradient(skin.dish, g.stick.y - r, g.stick.y + r), r, g.stick)
+        drawCircle(black, r * 0.84f, g.stick)
+        if (k > 0f) drawCircle(Ink.hot.copy(alpha = k), r * 0.94f, g.stick, style = Stroke(r * 0.13f))
         val o = g.stick + push
-        drawCircle(Brush.verticalGradient(listOf(Color(0xFF4A545F), Color(0xFF1B2026)), o.y - r, o.y + r), r * 0.90f, o)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF14181C), Color(0xFF2E363F)), o + Offset(0f, r * 0.25f), r * 0.95f), r * 0.68f, o)
-        if (k > 0f) drawCircle(Ink.hot.copy(alpha = k * 0.35f), r * 0.68f, o)
+        drawCircle(Color.Black.copy(alpha = 0.5f), r * 0.80f, o + Offset(0f, r * 0.10f))
+        drawCircle(Brush.verticalGradient(listOf(Color(0xFF43474D), Color(0xFF17191C)), o.y - r, o.y + r), r * 0.76f, o)
+        // the knurled rim
+        drawCircle(Color(0xFF0B0C0E), r * 0.73f, o, style = Stroke(r * 0.07f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.035f, r * 0.045f))))
+        drawCircle(Brush.verticalGradient(listOf(Color(0xFF17191C), Color(0xFF3A3E44)), o.y - r * 0.6f, o.y + r * 0.6f), r * 0.58f, o)
+        if (k > 0f) drawCircle(Ink.hot.copy(alpha = k * 0.45f), r * 0.58f, o)
     }
 
     if (g.left) {
         // D-pad
-        val o = g.cluster; val arm = w * 0.165f; val half = w * 0.056f; val cr = CornerRadius(w * 0.022f)
+        val o = g.cluster; val arm = w * 0.184f; val half = w * 0.066f; val cr = CornerRadius(w * 0.022f)
         val k = glow(Ctl.DPAD)
-        drawCircle(Color(0xFF0F1216), arm * 1.28f, o)
-        drawCircle(Color.White.copy(alpha = 0.07f), arm * 1.28f, o, style = thin)
-        val cross = Path().apply {
+        fun cross(at: Offset, a: Float, hf: Float) = Path().apply {
             op(
-                Path().apply { addRoundRect(RoundRect(Rect(o.x - arm, o.y - half, o.x + arm, o.y + half), cr)) },
-                Path().apply { addRoundRect(RoundRect(Rect(o.x - half, o.y - arm, o.x + half, o.y + arm), cr)) },
-                androidx.compose.ui.graphics.PathOperation.Union,
+                Path().apply { addRoundRect(RoundRect(Rect(at.x - a, at.y - hf, at.x + a, at.y + hf), cr)) },
+                Path().apply { addRoundRect(RoundRect(Rect(at.x - hf, at.y - a, at.x + hf, at.y + a), cr)) },
+                PathOperation.Union,
             )
         }
-        drawPath(cross, fill(k, o.y - arm, o.y + arm)); drawPath(cross, Color.White.copy(alpha = 0.12f), style = thin)
-        fun arrow(dx: Float, dy: Float, on: Boolean) {
-            val tip = o + Offset(dx, dy) * (arm * 0.80f); val s = w * 0.022f
-            val base = o + Offset(dx, dy) * (arm * 0.80f - s * 1.3f); val n = Offset(-dy, dx) * s
-            val p = Path().apply { moveTo(tip.x, tip.y); lineTo((base + n).x, (base + n).y); lineTo((base - n).x, (base - n).y); close() }
-            drawPath(p, if (on) Ink.hot else androidx.compose.ui.graphics.lerp(Ink.faint, Ink.onHot, k))
+        drawPath(cross(o + Offset(0f, w * 0.014f), arm * 1.03f, half * 1.08f), Color.Black.copy(alpha = 0.30f))
+        drawPath(cross(o, arm, half), fill(k, o.y - arm, o.y + arm))
+        drawPath(cross(o, arm, half), Color.White.copy(alpha = 0.12f), style = Stroke(w * 0.004f))
+        for ((dx, dy, on) in listOf(Triple(0f, -1f, live.dy < -0.5f), Triple(0f, 1f, live.dy > 0.5f), Triple(-1f, 0f, live.dx < -0.5f), Triple(1f, 0f, live.dx > 0.5f))) {
+            if (on) drawCircle(Ink.hot, half * 0.55f, o + Offset(dx, dy) * (arm * 0.68f))
         }
-        arrow(0f, -1f, live.dy < -0.5f); arrow(0f, 1f, live.dy > 0.5f); arrow(-1f, 0f, live.dx < -0.5f); arrow(1f, 0f, live.dx > 0.5f)
-    } else {
-        for (c in listOf(Ctl.Y, Ctl.X, Ctl.B, Ctl.A)) {
-            val o = g.face(c); round(c, o, g.faceR); caption(c.cap, o, w * 0.088f, glow(c), Ink.text)
-        }
+    } else for (c in listOf(Ctl.Y, Ctl.X, Ctl.B, Ctl.A)) {
+        val o = g.face(c); round(c, o, g.faceR); caption(text, font, c.cap, o, w * 0.092f, lerp(print, Ink.onHot, glow(c)))
     }
 
     // small buttons: View or Menu, and M or Home
     run {
-        val c = if (g.left) Ctl.VIEW else Ctl.MENU; val o = g.upperSmall; val k = glow(c); round(c, o, g.capR)
-        val ink = androidx.compose.ui.graphics.lerp(Ink.soft, Ink.onHot, k); val s = g.capR * 0.42f; val st = Stroke(w * 0.011f, join = StrokeJoin.Round)
+        val c = if (g.left) Ctl.VIEW else Ctl.MENU; val o = g.upperSmall; round(c, o, g.capR)
+        val ink = lerp(print, Ink.onHot, glow(c)); val s = g.capR * 0.42f; val line = w * 0.008f
         if (g.left) {
-            drawRect(ink, o + Offset(-s, -s), Size(s * 1.35f, s * 1.35f), style = st)
-            drawRect(ink, o + Offset(-s * 0.35f, -s * 0.35f), Size(s * 1.35f, s * 1.35f), style = st)
-        } else for (i in -1..1) drawLine(ink, o + Offset(-s, i * s * 0.75f), o + Offset(s, i * s * 0.75f), w * 0.011f, StrokeCap.Round)
+            drawRect(ink, o + Offset(-s, -s), Size(s * 1.35f, s * 1.35f), style = Stroke(line, join = StrokeJoin.Round))
+            drawRect(ink, o + Offset(-s * 0.35f, -s * 0.35f), Size(s * 1.35f, s * 1.35f), style = Stroke(line, join = StrokeJoin.Round))
+        } else for (i in -1..1) drawLine(ink, o + Offset(-s, i * s * 0.75f), o + Offset(s, i * s * 0.75f), line, StrokeCap.Round)
     }
-    run {
-        val c = if (g.left) Ctl.M else Ctl.HOME; val o = g.lowerSmall; val k = glow(c); round(c, o, g.capR)
-        if (g.left) caption("M", o, w * 0.070f, k) else {
-            val home = lightColor(cfg.homeLight)
-            drawCircle(androidx.compose.ui.graphics.lerp(home, Ink.onHot, k), g.capR * 0.42f, o, style = Stroke(w * 0.013f))
-        }
-    }
-
-    // back buttons, seen through the grip
-    for ((c, o) in listOf((if (g.left) Ctl.L4 else Ctl.R4) to g.paddleHi, (if (g.left) Ctl.L5 else Ctl.R5) to g.paddleLo)) {
-        val k = glow(c); val tl = o - Offset(g.paddleSize.width / 2, g.paddleSize.height / 2); val cr = CornerRadius(g.paddleSize.height * 0.42f)
-        drawRoundRect(mix(Color(0xFF0F1317), k).copy(alpha = 0.55f + 0.45f * k), tl, g.paddleSize, cr)
-        drawRoundRect(
-            mix(Ink.soft, k), tl, g.paddleSize, cr,
-            style = Stroke(w * 0.008f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 0.026f, w * 0.020f))),
-        )
-        caption(c.cap, o, w * 0.072f, k, Ink.text)
+    if (g.left) { round(Ctl.M, g.lowerSmall, g.capR); caption(text, font, "M", g.lowerSmall, w * 0.058f, lerp(print, Ink.onHot, glow(Ctl.M))) }
+    else {
+        val o = g.lowerSmall; val r = g.homeR; val k = glow(Ctl.HOME); val lit = lightColor(cfg.homeLight)
+        drawCircle(lit.copy(alpha = 0.35f), r * 1.35f, o)
+        drawCircle(lit, r * 1.15f, o)
+        drawCircle(lerp(black, Ink.hot, k), r * 0.92f, o)
+        // three arcs, like the mark on the real button
+        for (i in 0..2) drawArc(lerp(print, Ink.onHot, k), -75f + i * 120f, 90f, false, o - Offset(r * 0.5f, r * 0.5f), Size(r, r), style = Stroke(r * 0.16f))
     }
 }

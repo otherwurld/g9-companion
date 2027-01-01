@@ -1,7 +1,9 @@
 package com.otherwurld.g9.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -37,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -50,7 +53,8 @@ import kotlinx.coroutines.flow.collectLatest
 
 interface PadActions {
     fun select(c: Ctl?)
-    fun showViewHeld(on: Boolean)
+    fun show(l: Layer)
+    fun setFinish(f: Finish)
     fun setBack(c: Ctl, a: BackAction)
     fun setShortcut(c: Ctl, a: TabletAction?)
     fun turnOnShortcuts()
@@ -63,7 +67,7 @@ fun T(s: String, style: TextStyle, modifier: Modifier = Modifier, color: Color =
 
 /** What the label beside a control says. Null means it gets no label. */
 fun describe(c: Ctl, s: UiState): String? {
-    if (s.viewHeld) return if (c == Ctl.VIEW) "Hold" else s.shortcuts[c]?.label
+    if (s.layer == Layer.VIEW) return if (c == Ctl.VIEW) "Hold" else s.shortcuts[c]?.label
     val b = c.back
     if (b != null) return when (val a = s.config.backAction(b)) {
         BackAction.None -> "Not set"
@@ -118,28 +122,50 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
     val measurer = rememberTextMeasurer(64)
     val capFont = Type.cap.copy(fontFamily = LocalFont.current)
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
+        Crossfade(s.layer == Layer.BACK, animationSpec = tween(220)) { back -> Side(back, s, live, act, glow, measurer, capFont) }
+        Box(Modifier.fillMaxWidth().padding(top = 20.dp), contentAlignment = Alignment.Center) { StatusLine(s, act) }
+        Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 20.dp)) {
+            LayerSwitch(s.layer, act::show, Modifier.align(Alignment.Center))
+            FinishSwitch(s.finish, act::setFinish, Modifier.align(Alignment.CenterEnd))
+        }
+    }
+}
+
+/** One side of the controller with its labels, and the panel for the selected control in the middle. */
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun Side(
+    back: Boolean, s: UiState, live: LivePad, act: PadActions,
+    glow: Map<Ctl, Animatable<Float, AnimationVector1D>>, measurer: TextMeasurer, capFont: TextStyle,
+) {
+    val selected by rememberUpdatedState(s.selected)
+    // While this side fades out it keeps its own labels.
+    val layer = if (back) Layer.BACK else if (s.layer == Layer.BACK) Layer.FRONT else s.layer
+    val skin = remember(s.finish) { skinOf(s.finish) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val d = LocalDensity.current
         val wide = maxWidth; val tall = maxHeight
-        val gripW = minOf(wide * 0.205f, tall * 0.36f)
-        val gripH = minOf(gripW * 2.25f, tall * 0.80f)
-        val edge = wide * 0.016f
-        // trigger and bumper stand 15% above the body, so centre the whole silhouette
-        val top = (tall - gripH * 1.15f) / 2 + gripH * 0.15f
-        val labelW = minOf(wide * 0.145f, 186.dp)
-        val gutter = wide * 0.024f
-        val row = 44.dp
-        val grips = remember(wide, tall, d) {
+        val gripW = minOf(wide * 0.222f, tall * 0.70f / GRIP_RATIO)
+        val gripH = gripW * GRIP_RATIO
+        val edge = wide * 0.008f
+        // the shoulder buttons stand above the body, so centre the whole silhouette
+        val top = (tall - gripH * (1f + SHOULDER)) / 2 + gripH * SHOULDER
+        val labelW = minOf(wide * 0.138f, 180.dp)
+        val gutter = 28.dp
+        val row = 40.dp
+        val grips = remember(wide, tall, d, back) {
             with(d) {
                 val y = top.toPx(); val gw = gripW.toPx(); val gh = gripH.toPx(); val e = edge.toPx(); val full = wide.toPx()
-                GripShape(true, Rect(e, y, e + gw, y + gh)) to GripShape(false, Rect(full - e - gw, y, full - e, y + gh))
+                GripShape(true, Rect(e, y, e + gw, y + gh), back) to GripShape(false, Rect(full - e - gw, y, full - e, y + gh), back)
             }
         }
+        val screen = Rect(grips.first.inner, grips.first.at(0f, 0.045f).y, grips.second.inner, grips.first.at(0f, 0.905f).y)
 
         // Only controls with something to say get a label, as close to level with the control as fits.
-        val shown = Ctl.entries.filter { describe(it, s) != null || it == s.selected }
+        val shown = Ctl.entries.filter { layer.shows(it) && (describe(it, s) != null || it == s.selected) }
         val placed = remember(grips, shown) {
-            with(d) { spread(grips.first, shown, row.toPx(), tall.toPx()) + spread(grips.second, shown, row.toPx(), tall.toPx()) }
+            with(d) { spread(grips.first, shown, row.toPx(), screen) + spread(grips.second, shown, row.toPx(), screen) }
         }
 
         Box(
@@ -149,28 +175,41 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
                 }
                 .drawWithCache {
                     // Lines from each control to its label: level out of the grip, then one gentle bend.
-                    val lines = placed.mapValues { (c, y) ->
+                    // Two parts, because one crosses silver and the other the dark screen.
+                    val lines = placed.map { (c, y) ->
                         val g = if (c.left) grips.first else grips.second
-                        val dir = if (g.left) 1f else -1f
-                        val inner = if (g.left) g.body.right else g.body.left
-                        val end = inner + dir * (gutter.toPx() - 6.dp.toPx())
-                        Path().apply {
-                            val pts = g.lead(c)
+                        val pts = g.lead(c)
+                        val end = g.inner + g.dir * (gutter.toPx() - 6.dp.toPx())
+                        val onGrip = Path().apply {
                             moveTo(pts[0].x, pts[0].y)
                             pts.drop(1).forEach { lineTo(it.x, it.y) }
-                            lineTo(inner + dir * 2.dp.toPx(), pts.last().y)
-                            lineTo(end - dir * 6.dp.toPx(), y)
+                            lineTo(g.inner, pts.last().y)
+                        }
+                        val onScreen = Path().apply {
+                            moveTo(g.inner, pts.last().y)
+                            lineTo(end - g.dir * 6.dp.toPx(), y)
                             lineTo(end, y)
                         }
+                        Triple(c, onGrip, onScreen)
                     }
                     val st = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     val hotSt = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                     onDrawBehind {
-                        drawGrip(grips.first, s.config, live, measurer, capFont) { glow.getValue(it).value }
-                        drawGrip(grips.second, s.config, live, measurer, capFont) { glow.getValue(it).value }
-                        lines.forEach { (c, p) ->
-                            val k = glow.getValue(c).value
-                            drawPath(p, lerp(Ink.faint.copy(alpha = 0.55f), Ink.hot, k), style = if (k > 0.5f) hotSt else st)
+                        val lit = { c: Ctl -> glow.getValue(c).value }
+                        if (back) drawBack(grips.first, grips.second, live, skin, measurer, capFont, lit) else {
+                            drawShoulders(grips.first, live, measurer, capFont, lit)
+                            drawShoulders(grips.second, live, measurer, capFont, lit)
+                            drawFrame(grips.first, grips.second, screen, skin)
+                        }
+                        lines.forEach { (c, a, b) ->
+                            val k = lit(c); val style = if (k > 0.5f) hotSt else st
+                            val onDark = (c in shoulders && !back) || s.finish == Finish.BLACK
+                            drawPath(a, lerp(if (onDark) Ink.soft.copy(alpha = 0.6f) else skin.line.copy(alpha = 0.65f), if (onDark) Ink.hot else Color(0xFFD9480F), k), style = style)
+                            drawPath(b, lerp(Ink.faint.copy(alpha = 0.7f), Ink.hot, k), style = style)
+                        }
+                        if (!back) {
+                            drawControls(grips.first, skin, s.config, live, measurer, capFont, lit)
+                            drawControls(grips.second, skin, s.config, live, measurer, capFont, lit)
                         }
                     }
                 },
@@ -184,50 +223,51 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
         }
 
         val side = edge + gripW + gutter + labelW + 8.dp
-        Column(
-            Modifier.fillMaxHeight().padding(horizontal = side).fillMaxWidth().padding(vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Box(
+            Modifier.padding(horizontal = side).offset(y = with(d) { screen.top.toDp() }).fillMaxWidth()
+                .height(with(d) { screen.height.toDp() }).padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            StatusLine(s, act)
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AnimatedContent(
-                    s.selected to s.viewHeld,
-                    transitionSpec = { fadeIn(tween(160, 40)) togetherWith fadeOut(tween(90)) },
-                    contentAlignment = Alignment.Center,
-                ) { (c, held) ->
-                    when {
-                        c == null -> Overview(s, act)
-                        held -> ShortcutPanel(c, s, act)
-                        c.back != null -> BackPanel(c, s, act)
-                        else -> FixedPanel(c, s, act)
-                    }
+            AnimatedContent(
+                s.selected?.takeIf { layer.shows(it) } to layer,
+                transitionSpec = { fadeIn(tween(160, 40)) togetherWith fadeOut(tween(90)) },
+                contentAlignment = Alignment.Center,
+            ) { (c, on) ->
+                when {
+                    c == null -> Overview(on, s, act)
+                    on == Layer.VIEW -> ShortcutPanel(c, s, act)
+                    c.back != null -> BackPanel(c, s, act)
+                    else -> FixedPanel(c, s, act)
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            LayerSwitch(s.viewHeld, act::showViewHeld)
         }
     }
 }
 
-/** Label centres for one side: each starts level with its control, then neighbours push apart to [row]. */
-private fun spread(g: GripShape, shown: List<Ctl>, row: Float, tall: Float): Map<Ctl, Float> {
-    val list = shown.filter { it.left == g.left }.sortedBy { g.lead(it).last().y }
-    val want = list.map { g.lead(it).last().y }
-    val y = want.toFloatArray()
-    repeat(60) {
-        for (i in 1 until y.size) {
-            val short = row - (y[i] - y[i - 1])
-            if (short > 0f) { y[i - 1] -= short / 2; y[i] += short / 2 }
+/**
+ * Label centres for one side: each starts level with its control, then neighbours push apart to
+ * [row]. Shoulder labels stay above the frame and all others inside the tablet's [screen].
+ */
+private fun spread(g: GripShape, shown: List<Ctl>, row: Float, screen: Rect): Map<Ctl, Float> {
+    val (up, rest) = shown.filter { it.left == g.left }.sortedBy { g.lead(it).last().y }.partition { it in shoulders }
+    fun place(list: List<Ctl>, from: Float, to: Float): Map<Ctl, Float> {
+        val y = list.map { g.lead(it).last().y }.toFloatArray()
+        repeat(80) {
+            for (i in 1 until y.size) {
+                val short = row - (y[i] - y[i - 1])
+                if (short > 0f) { y[i - 1] -= short / 2; y[i] += short / 2 }
+            }
+            for (i in y.indices) y[i] = y[i].coerceIn(from + row * (i + 0.5f), to - row * (y.size - i - 0.5f))
         }
+        return list.indices.associate { list[it] to y[it] }
     }
-    return list.indices.associate { list[it] to y[it].coerceIn(row / 2, tall - row / 2) }
+    return if (g.back) place(up + rest, screen.top - row * 0.4f, screen.bottom) else place(up, 0f, g.body.top) + place(rest, screen.top, screen.bottom)
 }
 
 @Composable
 private fun Label(c: Ctl, s: UiState, glow: () -> Float, act: PadActions, modifier: Modifier) {
     val on = s.selected == c
-    val strong = c.back != null || s.viewHeld
+    val strong = c.back != null || s.layer == Layer.VIEW
     val text = describe(c, s) ?: "Not set"
     val cap = @Composable {
         Box(
@@ -248,14 +288,29 @@ private fun Label(c: Ctl, s: UiState, glow: () -> Float, act: PadActions, modifi
 }
 
 @Composable
-private fun LayerSwitch(held: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.clip(CircleShape).background(Ink.panel).padding(4.dp)) {
-        listOf(false to "Buttons", true to "View + button").forEach { (v, label) ->
+private fun LayerSwitch(now: Layer, set: (Layer) -> Unit, modifier: Modifier) {
+    Row(modifier.clip(CircleShape).background(Ink.panel).padding(4.dp)) {
+        Layer.entries.forEach { v ->
             Box(
-                Modifier.height(44.dp).clip(CircleShape).background(if (v == held) Ink.text else Color.Transparent)
+                Modifier.height(44.dp).clip(CircleShape).background(if (v == now) Ink.text else Color.Transparent)
                     .clickable(role = Role.Tab) { set(v) }.padding(horizontal = 20.dp),
                 contentAlignment = Alignment.Center,
-            ) { T(label, Type.label, color = if (v == held) Ink.page else Ink.soft, lines = 1) }
+            ) { T(v.label, Type.label, color = if (v == now) Ink.page else Ink.soft, lines = 1) }
+        }
+    }
+}
+
+/** Matches the drawing to the controller in your hands. */
+@Composable
+private fun FinishSwitch(now: Finish, set: (Finish) -> Unit, modifier: Modifier) {
+    Row(modifier) {
+        Finish.entries.forEach { f ->
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = f.label, role = Role.RadioButton) { set(f) }, contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(26.dp).border(2.dp, if (f == now) Ink.hot else Ink.line, CircleShape).padding(5.dp)
+                        .clip(CircleShape).background(if (f == Finish.SILVER) Color(0xFFD0D2D7) else Color(0xFF3A3E45)),
+                )
+            }
         }
     }
 }
@@ -274,9 +329,12 @@ private fun StatusLine(s: UiState, act: PadActions) {
 }
 
 @Composable
-private fun Overview(s: UiState, act: PadActions) {
+private fun Overview(layer: Layer, s: UiState, act: PadActions) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (s.viewHeld) {
+        if (layer == Layer.BACK) {
+            T("Back buttons", Type.title, align = TextAlign.Center)
+            T("Tap one to choose what it presses. This is the back seen through the controller, so left is still your left hand.", Type.body, Modifier.widthIn(max = 320.dp), align = TextAlign.Center)
+        } else if (layer == Layer.VIEW) {
             T("Tablet shortcuts", Type.title, align = TextAlign.Center)
             T("Hold View and press a button to reach the parts of Android that are hard to swipe to.", Type.body, Modifier.widthIn(max = 360.dp), align = TextAlign.Center)
             if (!s.shortcutsOn) {
@@ -384,7 +442,7 @@ private fun FixedPanel(c: Ctl, s: UiState, act: PadActions) {
         if (c.canBeShortcut) {
             Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.panel).clickable(role = Role.Button) { act.showViewHeld(true) }.padding(16.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.panel).clickable(role = Role.Button) { act.show(Layer.VIEW) }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 T("View + ${c.cap}", Type.label, Modifier.weight(1f)); T(s.shortcuts[c]?.label ?: "Not set", Type.label, color = Ink.hot)

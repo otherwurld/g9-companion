@@ -21,7 +21,8 @@ private val barlow = FontFamily(
 
 private object NoActions : PadActions {
     override fun select(c: Ctl?) {}
-    override fun showViewHeld(on: Boolean) {}
+    override fun show(l: Layer) {}
+    override fun setFinish(f: Finish) {}
     override fun setBack(c: Ctl, a: BackAction) {}
     override fun setShortcut(c: Ctl, a: TabletAction?) {}
     override fun turnOnShortcuts() {}
@@ -51,12 +52,12 @@ private fun tour(out: File, cfg: G9Config) {
         }
     }
     var t = 0L
-    for (held in listOf(false, true)) for (c in listOf<Ctl?>(null) + Ctl.entries) {
-        s = s.copy(viewHeld = held, selected = c)
+    for (f in Finish.entries) for (l in Layer.entries) for (c in listOf<Ctl?>(null) + Ctl.entries.filter(l::shows)) {
+        s = s.copy(finish = f, layer = l, selected = c)
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         var img = scene.render(t)
         repeat(9) { t += 60_000_000L; img = scene.render(t) }
-        File(out, "${if (held) "v" else "b"}-${c?.name ?: "none"}.webp")
+        File(out, "${f.name}-${l.name}-${c?.name ?: "none"}.webp".lowercase())
             .writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.WEBP, 82)!!.bytes)
     }
     scene.close()
@@ -64,15 +65,16 @@ private fun tour(out: File, cfg: G9Config) {
 
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "out").also { it.mkdirs() }
+    val lights = Ring(Hsb(127, 100, 50), RingEffect.RAINBOW, 128, 255)
     val cfg = G9Config(
+        leftRing = lights, rightRing = lights,
         back = mapOf(BackButton.L4 to BackAction.Press(PadKey.L3), BackButton.R4 to BackAction.Press(PadKey.R3), BackButton.R5 to BackAction.Press(PadKey.A)),
     )
     val s = UiState(link = Link.READY, config = cfg)
     if (args.getOrNull(1) == "tour") return tour(out, cfg)
     val pressing = LivePad().apply { down[Ctl.A] = true; lx = 0.7f; ly = -0.6f; rt = 0.8f }
-    shot(out, "1-buttons", 2f, s, pressing)
-    shot(out, "2-back-button", 2f, s.copy(selected = Ctl.R5))
-    shot(out, "3-view-held", 2f, s.copy(viewHeld = true, shortcutsOn = false))
-    shot(out, "4-shortcut", 2f, s.copy(viewHeld = true, shortcutsOn = true, selected = Ctl.LB))
-    shot(out, "5-small-dp", 2.5f, s.copy(selected = Ctl.L4))
+    shot(out, "1-front", 2f, s, pressing)
+    shot(out, "2-back", 2f, s.copy(layer = Layer.BACK, selected = Ctl.L4, finish = Finish.BLACK))
+    shot(out, "3-view-button", 2f, s.copy(layer = Layer.VIEW, shortcutsOn = true, selected = Ctl.LB, finish = Finish.BLACK))
+    shot(out, "4-back-silver", 2.5f, s.copy(layer = Layer.BACK))
 }

@@ -43,6 +43,7 @@ class Hub(private val app: Context) : PadActions {
 
     init {
         prefs.getString(SHORTCUTS, null)?.let { s -> state.update { it.copy(shortcuts = ShortcutText.read(s)) } }
+        Finish.entries.firstOrNull { it.name == prefs.getString(FINISH, null) }?.let { f -> state.update { it.copy(finish = f) } }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(ALLOWED)
         }
@@ -123,12 +124,17 @@ class Hub(private val app: Context) : PadActions {
     }
 
     override fun select(c: Ctl?) = state.update { it.copy(selected = c) }
-    override fun showViewHeld(on: Boolean) = state.update { it.copy(viewHeld = on, selected = it.selected.takeIf { c -> !on || c?.canBeShortcut == true }) }
+    override fun show(l: Layer) = state.update { it.copy(layer = l, selected = it.selected?.takeIf { c -> l.shows(c) && (l != Layer.VIEW || c.canBeShortcut) }) }
+    override fun setFinish(f: Finish) {
+        state.update { it.copy(finish = f) }
+        prefs.edit().putString(FINISH, f.name).apply()
+    }
     /** Holding the real View button shows its shortcuts for as long as it is held. */
-    private var peeking = false
+    private var peekedFrom: Layer? = null
     fun peek(down: Boolean) {
-        if (down && !peeking && !state.value.viewHeld && state.value.selected == null) { peeking = true; showViewHeld(true) }
-        else if (!down && peeking) { peeking = false; if (state.value.selected == null) showViewHeld(false) }
+        val s = state.value
+        if (down && peekedFrom == null && s.layer != Layer.VIEW && s.selected == null) { peekedFrom = s.layer; show(Layer.VIEW) }
+        else if (!down) { peekedFrom?.let { if (s.selected == null) show(it) }; peekedFrom = null }
     }
     override fun setBack(c: Ctl, a: BackAction) { c.back?.let { b -> change { it.copy(back = it.back + (b to a)) } } }
 
@@ -150,5 +156,6 @@ class Hub(private val app: Context) : PadActions {
         const val ALLOWED = "com.otherwurld.g9.USB_ALLOWED"
         const val SHORTCUTS = "shortcuts"
         const val SWAPPED = "swapped"
+        const val FINISH = "finish"
     }
 }
