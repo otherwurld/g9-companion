@@ -67,7 +67,9 @@ interface PadActions {
     fun setBack(c: Ctl, a: BackAction)
     fun setShortcut(c: Ctl, a: TabletAction?)
     fun setGesture(g: Gesture, a: TabletAction?)
-    fun turnOnShortcuts()
+    /** Shows or hides the steps for turning shortcuts on. */
+    fun guide(show: Boolean)
+    fun openAccessibility()
     /** Where Android hides the switch that lets an app from outside the Play Store use Accessibility. */
     fun openAppInfo()
     fun connect()
@@ -155,6 +157,7 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
             }
             FinishSwitch(s.finish, act::setFinish, Modifier.align(Alignment.CenterEnd))
         }
+        if (s.guide) ShortcutGuide(s, act)
     }
 }
 
@@ -396,7 +399,7 @@ private fun Overview(layer: Layer, s: UiState, act: PadActions) {
                 Spacer(Modifier.height(4.dp))
                 TurnOn(act)
             }
-            T(if (s.shortcutsOn) shortcutStatus(s) else GREYED_OUT, Type.body, Modifier.widthIn(max = 400.dp), color = Ink.faint, align = TextAlign.Center)
+            T(shortcutStatus(s), Type.body, Modifier.widthIn(max = 400.dp), color = Ink.faint, align = TextAlign.Center)
         } else {
             T("Press any button", Type.title, align = TextAlign.Center)
             T("It lights up here with what it does. Tap one to change it.", Type.body, Modifier.widthIn(max = 320.dp), align = TextAlign.Center)
@@ -404,16 +407,11 @@ private fun Overview(layer: Layer, s: UiState, act: PadActions) {
     }
 }
 
-const val GREYED_OUT = "In App info, tap the three dots, then Allow restricted settings. Try the switch once first, or it won't be there."
+@Composable
+private fun TurnOn(act: PadActions) = Big("Turn on shortcuts", true) { act.guide(true) }
 
 @Composable
-private fun TurnOn(act: PadActions) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Big("Turn on shortcuts", true) { act.turnOnShortcuts() }
-    Big("It's greyed out", false) { act.openAppInfo() }
-}
-
-@Composable
-private fun Big(label: String, hot: Boolean, go: () -> Unit) = Box(
+internal fun Big(label: String, hot: Boolean, go: () -> Unit) = Box(
     Modifier.heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(if (hot) Ink.hot else Ink.raised)
         .clickable(role = Role.Button, onClick = go).padding(horizontal = 24.dp),
     contentAlignment = Alignment.Center,

@@ -32,7 +32,8 @@ private object NoActions : PadActions {
     override fun setBack(c: Ctl, a: BackAction) {}
     override fun setShortcut(c: Ctl, a: TabletAction?) {}
     override fun setGesture(g: Gesture, a: TabletAction?) {}
-    override fun turnOnShortcuts() {}
+    override fun guide(show: Boolean) {}
+    override fun openAccessibility() {}
     override fun openAppInfo() {}
     override fun connect() {}
 }
@@ -105,6 +106,13 @@ fun main(args: Array<String>) {
         shot(out, "default-first", 1.5f, on); shot(out, "default-on", 1.5f, on.copy(shortcutsOn = true, before = null, lastShortcut = TabletAction.RECENTS to true))
         shot(out, "view-off", 1.5f, s.copy(layer = Layer.VIEW))
         shot(out, "tablet-off", 1.5f, s.copy(layer = Layer.BACK, selected = Ctl.L5, config = Setup.DEFAULT.on(cfg)))
+        return
+    }
+    if (args.getOrNull(1) == "guide") {
+        val g = s.copy(page = Page.SETUPS, original = cfg, guide = true)
+        val on = g.copy(shortcutsOn = true, shortcutsAllowed = true)
+        shot(out, "guide-1", 1.5f, g); shot(out, "guide-2", 1.5f, g.copy(triedSwitch = true)); shot(out, "guide-stopped", 1.5f, g.copy(shortcutsAllowed = true))
+        shot(out, "guide-3", 1.5f, on); shot(out, "guide-4", 1.5f, on.copy(lastShortcut = TabletAction.RECENTS to true))
         return
     }
     if (args.getOrNull(1) == "base") { // empty controllers to draw mock-ups on

@@ -101,10 +101,10 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
         hub.state.update { it.copy(lastShortcut = a to done) }
     }
 
-    private fun forget(id: Int) { known.remove(id); logic.reset(); gestures.reset(); tabletDown = false }
-    override fun onInputDeviceAdded(id: Int) = forget(id)
-    override fun onInputDeviceRemoved(id: Int) = forget(id)
-    override fun onInputDeviceChanged(id: Int) = forget(id)
+    override fun onInputDeviceAdded(id: Int) { known.remove(id) }
+    // Android also reports a change for small things, so a held View must survive it.
+    override fun onInputDeviceChanged(id: Int) { known.remove(id) }
+    override fun onInputDeviceRemoved(id: Int) { known.remove(id); logic.reset(); gestures.reset(); tabletDown = false }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         val app = e?.packageName?.toString() ?: return
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && app != "com.android.systemui") front = app

@@ -74,8 +74,14 @@ data class UiState(
     /** What the tablet button does, if a back button is one. */
     val gestures: Map<Gesture, TabletAction> = defaultGestures,
     val shortcutsOn: Boolean = false,
+    /** The switch is on in Android's settings. Android can still have stopped the service. */
+    val shortcutsAllowed: Boolean = false,
     /** The shortcut service has seen a press from the controller, so shortcuts can work. */
     val shortcutsHear: Boolean = false,
+    /** The steps for turning shortcuts on are showing. */
+    val guide: Boolean = false,
+    /** Android's Accessibility settings were opened from the guide, so the switch has been tried. */
+    val triedSwitch: Boolean = false,
     /** The last thing a shortcut opened, and whether Android did it. */
     val lastShortcut: Pair<TabletAction, Boolean>? = null,
     /** The setup being looked at, which isn't on the controller until it is used. */

@@ -45,6 +45,7 @@ object ShortcutText {
 fun shortcutStatus(s: UiState): String {
     val last = s.lastShortcut
     return when {
+        !s.shortcutsOn && s.shortcutsAllowed -> "Android stopped the shortcuts."
         !s.shortcutsOn -> "Shortcuts are off."
         last != null && !last.second -> "Android wouldn't open ${last.first.label}. Try it again from another app."
         last != null -> "Shortcuts work. Last used: ${last.first.label}."

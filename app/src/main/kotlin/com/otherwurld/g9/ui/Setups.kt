@@ -116,15 +116,14 @@ fun SetupPanel(s: UiState, act: PadActions, modifier: Modifier) {
             Press(if (on) "${s.setup.label} is on" else "Use ${s.setup.label}", if (on) Ink.raised else Ink.hot, if (on) Ink.soft else Ink.onHot, can && !on) { act.use(s.setup) }
             if (s.before != null) Press("Undo", Ink.raised, Ink.text, can) { act.undo() }
             if (s.setup == Setup.DEFAULT && !s.shortcutsOn) {
-                Press("Turn on shortcuts", if (on) Ink.hot else Ink.raised, if (on) Ink.onHot else Ink.text, true) { act.turnOnShortcuts() }
-                Press("It's greyed out", Ink.raised, Ink.text, true) { act.openAppInfo() }
+                Press("Turn on shortcuts", if (on) Ink.hot else Ink.raised, if (on) Ink.onHot else Ink.text, true) { act.guide(true) }
             }
         }
         Spacer(Modifier.height(10.dp))
         T(
             if (s.setup != Setup.DEFAULT) "Names are what most of these games use. Some games differ."
             else if (s.shortcutsOn) shortcutStatus(s)
-            else "L5 works once shortcuts are on. If the switch is greyed out: $GREYED_OUT", Type.body, color = Ink.faint, align = TextAlign.Center)
+            else "L5 works once shortcuts are on.", Type.body, color = Ink.faint, align = TextAlign.Center)
     }
 }
 

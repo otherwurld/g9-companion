@@ -56,7 +56,27 @@ class ShortcutStatusTest {
         assertTrue("off" in shortcutStatus(UiState()))
         assertTrue("Press any button" in shortcutStatus(on))
         assertTrue("heard" in shortcutStatus(on.copy(shortcutsHear = true)))
+        assertTrue("stopped" in shortcutStatus(UiState(shortcutsAllowed = true)))
         assertTrue("work" in shortcutStatus(on.copy(lastShortcut = TabletAction.RECENTS to true)))
         assertTrue("wouldn't" in shortcutStatus(on.copy(lastShortcut = TabletAction.RECENTS to false)))
+    }
+}
+
+class GuideTest {
+    @Test fun goesFromTheSwitchToARealTest() {
+        val off = UiState(guide = true)
+        assertEquals(GuideStep.SWITCH, guideStep(off))
+        assertEquals(GuideStep.BLOCKED, guideStep(off.copy(triedSwitch = true)))
+        assertEquals(GuideStep.STOPPED, guideStep(off.copy(triedSwitch = true, shortcutsAllowed = true)))
+        val on = off.copy(triedSwitch = true, shortcutsAllowed = true, shortcutsOn = true)
+        assertEquals(GuideStep.TRY, guideStep(on))
+        assertEquals(GuideStep.TRY, guideStep(on.copy(lastShortcut = TabletAction.RECENTS to false)))
+        assertEquals(GuideStep.DONE, guideStep(on.copy(lastShortcut = TabletAction.RECENTS to true)))
+    }
+
+    @Test fun testsAShortcutThatIsStillSet() {
+        assertEquals(Ctl.LB to TabletAction.RECENTS, guideTest(defaultShortcuts))
+        assertEquals(Ctl.Y to TabletAction.BACK, guideTest(mapOf(Ctl.Y to TabletAction.BACK)))
+        assertNull(guideTest(emptyMap()))
     }
 }

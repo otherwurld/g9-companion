@@ -55,7 +55,13 @@ class Hub(private val app: Context) : PadActions {
     }
 
     var visible = false
-        set(v) { field = v; if (v) { asked = null; refresh() } }
+        set(v) { field = v; if (v) {
+            asked = null
+            val a = allowed()
+            // Opens by itself until it has been finished or put off once. A switch that is already on needs a moment to connect.
+            state.update { it.copy(shortcutsAllowed = a, guide = it.guide || !a && !it.shortcutsOn && !prefs.getBoolean(GUIDED, false)) }
+            refresh()
+        } }
 
     override fun connect() { asked = null; openDevice = null; refresh() }
 
@@ -177,9 +183,22 @@ class Hub(private val app: Context) : PadActions {
         prefs.edit().putString(GESTURES, GestureText.write(state.value.gestures)).apply()
     }
 
-    override fun turnOnShortcuts() = app.startActivity(
-        Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
+    private fun allowed(): Boolean {
+        val me = android.content.ComponentName(app, ShortcutService::class.java)
+        return android.provider.Settings.Secure.getString(app.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty().split(':').any { android.content.ComponentName.unflattenFromString(it) == me }
+    }
+
+    override fun guide(show: Boolean) {
+        if (!show) prefs.edit().putBoolean(GUIDED, true).apply()
+        // Starts fresh, so the last step is a real test and not an old result.
+        state.update { it.copy(guide = show, triedSwitch = false, lastShortcut = if (show) null else it.lastShortcut) }
+    }
+
+    override fun openAccessibility() {
+        state.update { it.copy(triedSwitch = true) }
+        app.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     override fun openAppInfo() = app.startActivity(
         Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", app.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -198,5 +217,6 @@ class Hub(private val app: Context) : PadActions {
         const val GESTURES = "gestures"
         const val TABLET = "tabletButtons"
         const val USED = "setupUsed"
+        const val GUIDED = "guided"
     }
 }
