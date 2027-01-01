@@ -2,6 +2,7 @@ package com.otherwurld.g9.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
@@ -230,7 +231,7 @@ private fun Side(
         ) {
             AnimatedContent(
                 s.selected?.takeIf { layer.shows(it) } to layer,
-                transitionSpec = { fadeIn(tween(160, 40)) togetherWith fadeOut(tween(90)) },
+                transitionSpec = { (fadeIn(tween(160, 40)) togetherWith fadeOut(tween(90))) using SizeTransform(clip = false) },
                 contentAlignment = Alignment.Center,
             ) { (c, on) ->
                 when {
@@ -268,7 +269,7 @@ private fun spread(g: GripShape, shown: List<Ctl>, row: Float, screen: Rect): Ma
 private fun Label(c: Ctl, s: UiState, glow: () -> Float, act: PadActions, modifier: Modifier) {
     val on = s.selected == c
     val strong = c.back != null || s.layer == Layer.VIEW
-    val text = describe(c, s) ?: "Not set"
+    val text = describe(c, s) ?: if (s.layer == Layer.VIEW) "Not set" else "Sends ${c.cap}"
     val cap = @Composable {
         Box(
             Modifier.height(28.dp).widthIn(min = 36.dp).clip(RoundedCornerShape(8.dp))
