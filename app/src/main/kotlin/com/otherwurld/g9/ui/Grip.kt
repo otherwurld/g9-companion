@@ -16,6 +16,9 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.sp
 import com.otherwurld.g9.protocol.G9Config
 import com.otherwurld.g9.protocol.RingEffect
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** The grip's height for a width of 1, measured from a photo of the controller. */
 const val GRIP_RATIO = 1.90f
@@ -135,6 +138,7 @@ class Skin(val plateHi: Color, val plate: Color, val plateLow: Color, val grip: 
 
 fun skinOf(f: Finish) = when (f) {
     Finish.SILVER -> Skin(Color(0xFFDCDDE1), Color(0xFFC3C5CB), Color(0xFFB0B3BC), Color(0xFF9A9DAB), Color(0xFF6E7180), Color(0xFF3B3F48), 0.10f, listOf(Color(0xFF8F929B), Color(0xFFECEDEF)), Color(0xFF55585F))
+    Finish.DARK_SILVER -> Skin(Color(0xFF9DA1A9), Color(0xFF858992), Color(0xFF737781), Color(0xFF666A75), Color(0xFF444853), Color(0xFF15171B), 0.14f, listOf(Color(0xFF555962), Color(0xFFB4B7BD)), Color(0xFF3A3D44))
     Finish.BLACK -> Skin(Color(0xFF454950), Color(0xFF33363C), Color(0xFF26292E), Color(0xFF2A2D32), Color(0xFF191B1F), Color(0xFF9AA2AD), 0.20f, listOf(Color(0xFF1B1D21), Color(0xFF5A5F67)), Color(0xFF1C1E22))
 }
 
@@ -156,8 +160,25 @@ fun DrawScope.drawFrame(l: GripShape, r: GripShape, screen: Rect, skin: Skin) {
     drawPath(outline, Brush.horizontalGradient(0f to Color.White.copy(alpha = 0.16f), 0.05f to Color.Transparent, 0.95f to Color.Transparent, 1f to Color.White.copy(alpha = 0.16f), startX = b.left, endX = b.right))
     drawPath(outline, Color.White.copy(alpha = skin.edge), style = Stroke(w * 0.006f))
     val face = Brush.verticalGradient(0f to skin.plateHi, 0.10f to skin.plate, 1f to skin.plateLow, startY = b.top, endY = b.bottom)
+    for (g in listOf(l, r)) {
+        val c = g.at(0.10f, 0.66f)
+        clipRect(left = if (g.left) b.left else g.inner, right = if (g.left) g.inner else b.right) {
+            drawPath(outline, Brush.radialGradient(listOf(Color.White.copy(alpha = 0.26f), Color.Transparent), c, w * 0.34f))
+            drawPath(g.plate, Color.Black.copy(alpha = 0.10f), style = Stroke(w * 0.050f))
+            drawPath(g.plate, Color.Black.copy(alpha = 0.16f), style = Stroke(w * 0.022f))
+        }
+    }
     drawPath(l.plate, face); drawPath(r.plate, face)
+    for (g in listOf(l, r)) clipRect(left = if (g.left) b.left else g.inner, right = if (g.left) g.inner else b.right) {
+        drawPath(g.plate, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.50f), Color.White.copy(alpha = 0.10f)), b.top, b.bottom), style = Stroke(w * 0.007f))
+    }
     drawRect(face, Offset(l.inner, b.top), Size(r.inner - l.inner, b.height * 0.938f))
+    // the same lit and shaded edges, carried across the lips above and below the tablet
+    val span = r.inner - l.inner; val low = b.top + b.height * 0.938f
+    drawRect(Color.White.copy(alpha = 0.50f), Offset(l.inner, b.top), Size(span, w * 0.0035f))
+    drawRect(Color.White.copy(alpha = 0.12f), Offset(l.inner, low - w * 0.0035f), Size(span, w * 0.007f))
+    drawRect(Color.Black.copy(alpha = 0.10f), Offset(l.inner, low), Size(span, w * 0.025f))
+    drawRect(Color.Black.copy(alpha = 0.16f), Offset(l.inner, low), Size(span, w * 0.011f))
     drawPath(l.rail, skin.rail); drawPath(r.rail, skin.line.copy(alpha = 0.30f), style = Stroke(w * 0.004f))
     for (g in listOf(l, r)) drawRoundRect(Color(0xFF17191C), g.slot.let { Offset(it.left, it.top) }, Size(g.slot.width, g.slot.height), CornerRadius(w * 0.019f))
     // USB port and headphone jack in the bottom lip
@@ -212,7 +233,8 @@ fun DrawScope.drawShoulders(g: GripShape, live: LivePad, text: TextMeasurer, fon
     fun one(c: Ctl, path: Path, label: Offset, k: Float) {
         val b = path.getBounds()
         drawPath(path, Brush.verticalGradient(listOf(lerp(Color(0xFF454A55), Ink.hot, k), lerp(Color(0xFF1C1F25), Ink.hot, k * 0.92f)), b.top, b.bottom))
-        drawPath(path, Color.White.copy(alpha = 0.16f), style = Stroke(w * 0.005f))
+        drawPath(path, Brush.verticalGradient(0f to Color.White.copy(alpha = 0.20f), 0.35f to Color.Transparent, 0.8f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f), startY = b.top, endY = b.bottom))
+        drawPath(path, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f)), b.top, b.bottom), style = Stroke(w * 0.007f))
         caption(text, font, c.cap, label, w * 0.062f, lerp(print, Ink.onHot, k))
     }
     translate(top = pull * w * 0.05f) { one(if (g.left) Ctl.LT else Ctl.RT, g.trigger, g.at(0.55f, -0.106f), maxOf(glow(if (g.left) Ctl.LT else Ctl.RT), pull)) }
@@ -232,10 +254,16 @@ fun DrawScope.drawControls(g: GripShape, skin: Skin, cfg: G9Config, live: LivePa
     fun shadow(r: Float, o: Offset) = drawCircle(
         Brush.radialGradient(0f to Color.Black.copy(alpha = 0.42f), 0.72f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, center = o + Offset(0f, r * 0.16f), radius = r * 1.32f), r * 1.32f, o + Offset(0f, r * 0.16f),
     )
-    fun round(c: Ctl, o: Offset, r: Float) {
-        shadow(r, o)
-        drawCircle(fill(glow(c), o.y - r, o.y + r), r, o)
-        drawCircle(Color.White.copy(alpha = 0.14f), r * 0.97f, o, style = Stroke(w * 0.004f))
+    /** A button with a side wall and a domed top. Returns the middle of the top, which sinks when pressed. */
+    fun round(c: Ctl, o: Offset, r: Float): Offset {
+        val k = glow(c); val lift = if (live.down[c] == true) r * 0.02f else r * 0.13f
+        shadow(r, o + Offset(0f, r * 0.08f))
+        drawCircle(lerp(Color(0xFF08090A), Color(0xFF8A3A12), k), r, o + Offset(0f, r * 0.06f))
+        val top = o - Offset(0f, lift - r * 0.06f); val rt = r * 0.95f
+        drawCircle(fill(k, top.y - rt, top.y + rt), rt, top)
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.20f), Color.Transparent), top - Offset(rt * 0.25f, rt * 0.55f), rt * 1.05f), rt, top)
+        drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.34f), Color.Transparent), top.y - rt, top.y), rt * 0.97f, top, style = Stroke(w * 0.006f))
+        return top
     }
 
     // light strip, set into a dark groove
@@ -254,17 +282,37 @@ fun DrawScope.drawControls(g: GripShape, skin: Skin, cfg: G9Config, live: LivePa
     run {
         val c = if (g.left) Ctl.LS else Ctl.RS
         val k = glow(c); val r = g.stickR
-        val push = Offset(if (g.left) live.lx else live.rx, if (g.left) live.ly else live.ry) * (r * 0.26f)
-        drawCircle(Brush.verticalGradient(skin.dish, g.stick.y - r, g.stick.y + r), r, g.stick)
-        drawCircle(black, r * 0.84f, g.stick)
-        if (k > 0f) drawCircle(Ink.hot.copy(alpha = k), r * 0.94f, g.stick, style = Stroke(r * 0.13f))
-        val o = g.stick + push
-        drawCircle(Color.Black.copy(alpha = 0.5f), r * 0.80f, o + Offset(0f, r * 0.10f))
-        drawCircle(Brush.verticalGradient(listOf(Color(0xFF43474D), Color(0xFF17191C)), o.y - r, o.y + r), r * 0.76f, o)
-        // the knurled rim
-        drawCircle(Color(0xFF0B0C0E), r * 0.73f, o, style = Stroke(r * 0.07f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(r * 0.035f, r * 0.045f))))
-        drawCircle(Brush.verticalGradient(listOf(Color(0xFF17191C), Color(0xFF3A3E44)), o.y - r * 0.6f, o.y + r * 0.6f), r * 0.58f, o)
-        if (k > 0f) drawCircle(Ink.hot.copy(alpha = k * 0.45f), r * 0.58f, o)
+        val o = g.stick
+        val push = Offset(if (g.left) live.lx else live.rx, if (g.left) live.ly else live.ry)
+        val tilt = push / push.getDistance().coerceAtLeast(1f)
+        // the metal collar, standing proud of the plate
+        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha = 0.45f), 0.75f to Color.Black.copy(alpha = 0.34f), 1f to Color.Transparent, center = o + Offset(0f, r * 0.22f), radius = r * 1.28f), r * 1.28f, o + Offset(0f, r * 0.22f))
+        drawCircle(Brush.verticalGradient(skin.dish.reversed(), o.y - r, o.y + r), r, o)
+        drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent, Color.White.copy(alpha = 0.18f)), o.y - r, o.y + r), r * 0.975f, o, style = Stroke(r * 0.035f))
+        drawCircle(Brush.verticalGradient(skin.dish, o.y - r, o.y + r), r * 0.88f, o)
+        if (k > 0f) drawCircle(Ink.hot.copy(alpha = k), r * 0.94f, o, style = Stroke(r * 0.12f))
+        // the well
+        drawCircle(Brush.verticalGradient(listOf(Color(0xFF020203), Color(0xFF1B1E23)), o.y - r * 0.8f, o.y + r * 0.8f), r * 0.80f, o)
+        // the stem: a dome that leans half as far as the cap above it
+        val stem = o + Offset(0f, -r * 0.06f) + tilt * (r * 0.14f)
+        drawCircle(Color.Black.copy(alpha = 0.5f), r * 0.66f, stem + Offset(0f, r * 0.08f))
+        drawCircle(Brush.verticalGradient(listOf(Color(0xFF1A1C20), Color(0xFF7B7F87)), stem.y - r * 0.2f, stem.y + r * 0.62f), r * 0.60f, stem)
+        // the cap, high above the plate: a thick knurled tyre around a hollow top
+        val cap = o + Offset(0f, -r * 0.27f) + tilt * (r * 0.30f)
+        drawCircle(Brush.radialGradient(0.70f to Color.Black.copy(alpha = 0.65f), 1f to Color.Transparent, center = cap + Offset(0f, r * 0.14f), radius = r * 0.80f), r * 0.80f, cap + Offset(0f, r * 0.14f))
+        drawCircle(Color(0xFF060708), r * 0.69f, cap + Offset(0f, r * 0.05f))
+        drawCircle(Brush.verticalGradient(listOf(Color(0xFF3B3F45), Color(0xFF121417)), cap.y - r * 0.69f, cap.y + r * 0.69f), r * 0.69f, cap)
+        for (i in 0 until 56) {
+            val a = i * 2 * PI.toFloat() / 56; val d = Offset(cos(a), sin(a))
+            val lit = 0.10f + 0.24f * ((1f - d.y) / 2)
+            drawLine(Color.Black.copy(alpha = 0.75f), cap + d * (r * 0.52f), cap + d * (r * 0.68f), r * 0.030f)
+            val e = Offset(-d.y, d.x) * (r * 0.026f)
+            drawLine(Color.White.copy(alpha = lit), cap + d * (r * 0.54f) + e, cap + d * (r * 0.67f) + e, r * 0.014f)
+        }
+        drawCircle(Color(0xFF08090A), r * 0.51f, cap)
+        drawCircle(Brush.verticalGradient(listOf(Color(0xFF0E1013), Color(0xFF363A41)), cap.y - r * 0.48f, cap.y + r * 0.48f), r * 0.48f, cap)
+        drawCircle(Brush.verticalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.26f)), cap.y, cap.y + r * 0.48f), r * 0.47f, cap, style = Stroke(r * 0.02f))
+        if (k > 0f) drawCircle(Ink.hot.copy(alpha = k * 0.35f), r * 0.48f, cap)
     }
 
     if (g.left) {
@@ -278,26 +326,33 @@ fun DrawScope.drawControls(g: GripShape, skin: Skin, cfg: G9Config, live: LivePa
                 PathOperation.Union,
             )
         }
-        drawPath(cross(o + Offset(0f, w * 0.014f), arm * 1.03f, half * 1.08f), Color.Black.copy(alpha = 0.30f))
-        drawPath(cross(o, arm, half), fill(k, o.y - arm, o.y + arm))
-        drawPath(cross(o, arm, half), Color.White.copy(alpha = 0.12f), style = Stroke(w * 0.004f))
+        // a raised cross: shadow on the plate, side wall, then the top, hollowed in the middle
+        drawPath(cross(o + Offset(0f, w * 0.040f), arm * 1.03f, half * 1.06f), Color.Black.copy(alpha = 0.16f))
+        drawPath(cross(o + Offset(0f, w * 0.026f), arm * 1.02f, half * 1.04f), Color.Black.copy(alpha = 0.28f))
+        drawPath(cross(o + Offset(0f, w * 0.010f), arm, half), lerp(Color(0xFF060708), Color(0xFF8A3A12), k))
+        // leans towards the pressed direction
+        val t = o + Offset(live.dx, live.dy) * (w * 0.008f) - Offset(0f, w * 0.006f)
+        val face = cross(t, arm * 0.955f, half * 0.89f)
+        drawPath(face, fill(k, t.y - arm, t.y + arm))
+        drawPath(face, Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.42f), Color.Transparent), t, arm * 0.62f))
+        drawPath(face, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.06f)), t.y - arm, t.y + arm), style = Stroke(w * 0.005f))
         for ((dx, dy, on) in listOf(Triple(0f, -1f, live.dy < -0.5f), Triple(0f, 1f, live.dy > 0.5f), Triple(-1f, 0f, live.dx < -0.5f), Triple(1f, 0f, live.dx > 0.5f))) {
             if (on) drawCircle(Ink.hot, half * 0.55f, o + Offset(dx, dy) * (arm * 0.68f))
         }
     } else for (c in listOf(Ctl.Y, Ctl.X, Ctl.B, Ctl.A)) {
-        val o = g.face(c); round(c, o, g.faceR); caption(text, font, c.cap, o, w * 0.092f, lerp(print, Ink.onHot, glow(c)))
+        val o = round(c, g.face(c), g.faceR); caption(text, font, c.cap, o, w * 0.092f, lerp(print, Ink.onHot, glow(c)))
     }
 
     // small buttons: View or Menu, and M or Home
     run {
-        val c = if (g.left) Ctl.VIEW else Ctl.MENU; val o = g.upperSmall; round(c, o, g.capR)
+        val c = if (g.left) Ctl.VIEW else Ctl.MENU; val o = round(c, g.upperSmall, g.capR)
         val ink = lerp(print, Ink.onHot, glow(c)); val s = g.capR * 0.42f; val line = w * 0.008f
         if (g.left) {
             drawRect(ink, o + Offset(-s, -s), Size(s * 1.35f, s * 1.35f), style = Stroke(line, join = StrokeJoin.Round))
             drawRect(ink, o + Offset(-s * 0.35f, -s * 0.35f), Size(s * 1.35f, s * 1.35f), style = Stroke(line, join = StrokeJoin.Round))
         } else for (i in -1..1) drawLine(ink, o + Offset(-s, i * s * 0.75f), o + Offset(s, i * s * 0.75f), line, StrokeCap.Round)
     }
-    if (g.left) { round(Ctl.M, g.lowerSmall, g.capR); caption(text, font, "M", g.lowerSmall, w * 0.058f, lerp(print, Ink.onHot, glow(Ctl.M))) }
+    if (g.left) { val o = round(Ctl.M, g.lowerSmall, g.capR); caption(text, font, "M", o, w * 0.058f, lerp(print, Ink.onHot, glow(Ctl.M))) }
     else {
         val o = g.lowerSmall; val r = g.homeR; val k = glow(Ctl.HOME); val lit = lightColor(cfg.homeLight)
         drawCircle(lit.copy(alpha = 0.35f), r * 1.35f, o)

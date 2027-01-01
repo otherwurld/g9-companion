@@ -49,10 +49,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.otherwurld.g9.protocol.BackAction
+import com.otherwurld.g9.protocol.G9Config
 import com.otherwurld.g9.protocol.PadKey
 import kotlinx.coroutines.flow.collectLatest
 
 interface PadActions {
+    fun open(p: Page)
+    /** Changes settings on the controller. */
+    fun tune(edit: (G9Config) -> G9Config)
     fun select(c: Ctl?)
     fun show(l: Layer)
     fun setFinish(f: Finish)
@@ -125,9 +129,17 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
 
     Box(modifier.fillMaxSize()) {
         Crossfade(s.layer == Layer.BACK, animationSpec = tween(220)) { back -> Side(back, s, live, act, glow, measurer, capFont) }
-        Box(Modifier.fillMaxWidth().padding(top = 20.dp), contentAlignment = Alignment.Center) { StatusLine(s, act) }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp)) {
+            StatusLine(s, act, Modifier.align(Alignment.CenterStart).widthIn(max = 380.dp))
+            PageTabs(s.page, act::open, Modifier.align(Alignment.Center))
+        }
         Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 20.dp)) {
-            LayerSwitch(s.layer, act::show, Modifier.align(Alignment.Center))
+            Crossfade(s.page, Modifier.align(Alignment.Center), tween(180)) { page ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    if (page == Page.TUNE) Switch(tunable, s.selected, { if (it == Ctl.DPAD) it.cap else it.full }, act::select)
+                    else Switch(Layer.entries, s.layer, { it.label }, act::show)
+                }
+            }
             FinishSwitch(s.finish, act::setFinish, Modifier.align(Alignment.CenterEnd))
         }
     }
@@ -141,6 +153,7 @@ private fun Side(
     glow: Map<Ctl, Animatable<Float, AnimationVector1D>>, measurer: TextMeasurer, capFont: TextStyle,
 ) {
     val selected by rememberUpdatedState(s.selected)
+    val page by rememberUpdatedState(s.page)
     // While this side fades out it keeps its own labels.
     val layer = if (back) Layer.BACK else if (s.layer == Layer.BACK) Layer.FRONT else s.layer
     val skin = remember(s.finish) { skinOf(s.finish) }
@@ -172,7 +185,7 @@ private fun Side(
         Box(
             Modifier.fillMaxSize()
                 .pointerInput(grips) {
-                    detectTapGestures { p -> (grips.first.hit(p) ?: grips.second.hit(p)).let { c -> act.select(if (c == selected) null else c) } }
+                    detectTapGestures { p -> (grips.first.hit(p) ?: grips.second.hit(p)).let { c -> act.select(if (c == selected && page == Page.BUTTONS) null else c) } }
                 }
                 .drawWithCache {
                     // Lines from each control to its label: level out of the grip, then one gentle bend.
@@ -202,10 +215,11 @@ private fun Side(
                             drawShoulders(grips.second, live, measurer, capFont, lit)
                             drawFrame(grips.first, grips.second, screen, skin)
                         }
-                        lines.forEach { (c, a, b) ->
+                        if (s.page == Page.BUTTONS) lines.forEach { (c, a, b) ->
                             val k = lit(c); val style = if (k > 0.5f) hotSt else st
                             val onDark = (c in shoulders && !back) || s.finish == Finish.BLACK
-                            drawPath(a, lerp(if (onDark) Ink.soft.copy(alpha = 0.6f) else skin.line.copy(alpha = 0.65f), if (onDark) Ink.hot else Color(0xFFD9480F), k), style = style)
+                            val hot = if (onDark || s.finish == Finish.DARK_SILVER) Ink.hot else Color(0xFFD9480F)
+                            drawPath(a, lerp(if (onDark) Ink.soft.copy(alpha = 0.6f) else skin.line.copy(alpha = 0.65f), hot, k), style = style)
                             drawPath(b, lerp(Ink.faint.copy(alpha = 0.7f), Ink.hot, k), style = style)
                         }
                         if (!back) {
@@ -216,6 +230,9 @@ private fun Side(
                 },
         )
 
+        Crossfade(s.page, animationSpec = tween(180)) { on ->
+        if (on == Page.TUNE) TunePanel(s, live, act, measurer, capFont, Modifier.offset(y = with(d) { screen.top.toDp() }).padding(horizontal = edge + gripW + 32.dp).fillMaxWidth().height(with(d) { screen.height.toDp() }))
+        else Box(Modifier.fillMaxSize()) {
         placed.forEach { (c, y) ->
             key(c) {
                 val x = if (c.left) edge + gripW + gutter else wide - edge - gripW - gutter - labelW
@@ -241,6 +258,8 @@ private fun Side(
                     else -> FixedPanel(c, s, act)
                 }
             }
+        }
+        }
         }
     }
 }
@@ -289,14 +308,30 @@ private fun Label(c: Ctl, s: UiState, glow: () -> Float, act: PadActions, modifi
 }
 
 @Composable
-private fun LayerSwitch(now: Layer, set: (Layer) -> Unit, modifier: Modifier) {
-    Row(modifier.clip(CircleShape).background(Ink.panel).padding(4.dp)) {
-        Layer.entries.forEach { v ->
+private fun PageTabs(now: Page, set: (Page) -> Unit, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Page.entries.forEach { p ->
+            Column(
+                Modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Tab) { set(p) }.padding(horizontal = 16.dp).width(IntrinsicSize.Max),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                T(p.label, Type.head, color = if (p == now) Ink.text else Ink.faint, lines = 1)
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(if (p == now) Ink.hot else Color.Transparent))
+            }
+        }
+    }
+}
+
+@Composable
+private fun <V> Switch(all: List<V>, now: V?, name: (V) -> String, set: (V) -> Unit) {
+    Row(Modifier.clip(CircleShape).background(Ink.panel).padding(4.dp)) {
+        all.forEach { v ->
             Box(
                 Modifier.height(44.dp).clip(CircleShape).background(if (v == now) Ink.text else Color.Transparent)
                     .clickable(role = Role.Tab) { set(v) }.padding(horizontal = 20.dp),
                 contentAlignment = Alignment.Center,
-            ) { T(v.label, Type.label, color = if (v == now) Ink.page else Ink.soft, lines = 1) }
+            ) { T(name(v), Type.label, color = if (v == now) Ink.page else Ink.soft, lines = 1) }
         }
     }
 }
@@ -309,7 +344,7 @@ private fun FinishSwitch(now: Finish, set: (Finish) -> Unit, modifier: Modifier)
             Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = f.label, role = Role.RadioButton) { set(f) }, contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.size(26.dp).border(2.dp, if (f == now) Ink.hot else Ink.line, CircleShape).padding(5.dp)
-                        .clip(CircleShape).background(if (f == Finish.SILVER) Color(0xFFD0D2D7) else Color(0xFF3A3E45)),
+                        .clip(CircleShape).background(when (f) { Finish.DARK_SILVER -> Color(0xFF858992); Finish.SILVER -> Color(0xFFD0D2D7); Finish.BLACK -> Color(0xFF3A3E45) }),
                 )
             }
         }
@@ -317,10 +352,10 @@ private fun FinishSwitch(now: Finish, set: (Finish) -> Unit, modifier: Modifier)
 }
 
 @Composable
-private fun StatusLine(s: UiState, act: PadActions) {
+private fun StatusLine(s: UiState, act: PadActions, modifier: Modifier) {
     val ok = s.link == Link.READY
     Row(
-        Modifier.heightIn(min = 44.dp).clip(CircleShape)
+        modifier.heightIn(min = 44.dp).clip(CircleShape)
             .then(if (ok) Modifier else Modifier.clickable(role = Role.Button) { act.connect() }).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -55,15 +55,21 @@ enum class Link(val label: String) {
 /** Which side of the controller is drawn, and which set of labels it carries. */
 enum class Layer(val label: String) { FRONT("Front"), BACK("Back"), VIEW("View + button") }
 
-enum class Finish(val label: String) { SILVER("Silver"), BLACK("Black") }
+enum class Finish(val label: String) { DARK_SILVER("Dark silver"), SILVER("Silver"), BLACK("Black") }
+
+enum class Page(val label: String) { BUTTONS("Buttons"), TUNE("Sticks and triggers") }
+
+/** What the sticks and triggers page can adjust, in the order of its switch. */
+val tunable = listOf(Ctl.LT, Ctl.LS, Ctl.DPAD, Ctl.RS, Ctl.RT)
 
 data class UiState(
     val link: Link = Link.NONE,
     val name: String = "Legion G9",
     val config: G9Config = G9Config(),
+    val page: Page = Page.BUTTONS,
     val selected: Ctl? = null,
     val layer: Layer = Layer.FRONT,
-    val finish: Finish = Finish.SILVER,
+    val finish: Finish = Finish.DARK_SILVER,
     val shortcuts: Map<Ctl, TabletAction> = defaultShortcuts,
     val shortcutsOn: Boolean = false,
     val message: String? = null,

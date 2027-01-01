@@ -123,7 +123,9 @@ class Hub(private val app: Context) : PadActions {
         }
     }
 
-    override fun select(c: Ctl?) = state.update { it.copy(selected = c) }
+    override fun open(p: Page) = state.update { it.copy(page = p, layer = Layer.FRONT, selected = if (p == Page.TUNE) Ctl.LS else null) }
+    override fun tune(edit: (G9Config) -> G9Config) = change(edit)
+    override fun select(c: Ctl?) = state.update { if (it.page == Page.TUNE && c !in tunable) it else it.copy(selected = c) }
     override fun show(l: Layer) = state.update { it.copy(layer = l, selected = it.selected?.takeIf { c -> l.shows(c) && (l != Layer.VIEW || c.canBeShortcut) }) }
     override fun setFinish(f: Finish) {
         state.update { it.copy(finish = f) }

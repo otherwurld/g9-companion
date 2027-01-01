@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
             ?.let { best -> window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId } }
         setContent {
             val s by hub.state.collectAsState()
-            BackHandler(s.selected != null) { hub.select(null) }
+            BackHandler(s.page != Page.BUTTONS || s.selected != null) { if (s.page != Page.BUTTONS) hub.open(Page.BUTTONS) else hub.select(null) }
             CompositionLocalProvider(LocalFont provides barlow) {
                 Box(Modifier.fillMaxSize().background(Ink.page)) { FixedWidth { ControllerPage(s, hub.live, hub) } }
             }

@@ -20,6 +20,8 @@ private val barlow = FontFamily(
 )
 
 private object NoActions : PadActions {
+    override fun open(p: Page) {}
+    override fun tune(edit: (G9Config) -> G9Config) {}
     override fun select(c: Ctl?) {}
     override fun show(l: Layer) {}
     override fun setFinish(f: Finish) {}
@@ -42,6 +44,13 @@ private fun shot(out: File, name: String, density: Float, s: UiState, live: Live
     scene.close()
 }
 
+/** Shows [c] in use, so the sticks and triggers page has something to draw. */
+private fun LivePad.demo(c: Ctl?) {
+    lx = if (c == Ctl.LS) 0.5f else 0f; ly = if (c == Ctl.LS) -0.4f else 0f
+    rx = if (c == Ctl.RS) -0.3f else 0f; ry = if (c == Ctl.RS) 0.35f else 0f
+    lt = if (c == Ctl.LT) 0.6f else 0f; rt = if (c == Ctl.RT) 0.35f else 0f; dx = if (c == Ctl.DPAD) 1f else 0f
+}
+
 /** Every state of the controller page, for the clickable web preview. Slow, so it can be split in parts. */
 private fun tour(out: File, cfg: G9Config, part: Int, parts: Int) {
     var n = 0
@@ -53,13 +62,16 @@ private fun tour(out: File, cfg: G9Config, part: Int, parts: Int) {
         }
     }
     var t = 0L
-    for (f in Finish.entries) for (l in Layer.entries) for (c in listOf<Ctl?>(null) + Ctl.entries.filter(l::shows)) {
+    val views = Layer.entries.flatMap { l -> (listOf<Ctl?>(null) + Ctl.entries.filter(l::shows)).map { Triple(l.name, l, it) } } + tunable.map { Triple("TUNE", Layer.FRONT, it) }
+    for (f in Finish.entries) for ((name, l, c) in views) {
         if (n++ % parts != part) continue
-        s = s.copy(finish = f, layer = l, selected = c)
+        val tune = name == "TUNE"
+        live.demo(c.takeIf { tune })
+        s = s.copy(finish = f, layer = l, selected = c, page = if (tune) Page.TUNE else Page.BUTTONS)
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         var img = scene.render(t)
         repeat(4) { t += 150_000_000L; img = scene.render(t) }
-        File(out, "${f.name}-${l.name}-${c?.name ?: "none"}.webp".lowercase())
+        File(out, "${f.name.substringBefore("_")}-$name-${c?.name ?: "none"}.webp".lowercase())
             .writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.WEBP, 82)!!.bytes)
     }
     scene.close()
@@ -78,5 +90,6 @@ fun main(args: Array<String>) {
     shot(out, "1-front", 2f, s, pressing)
     shot(out, "2-back", 2f, s.copy(layer = Layer.BACK, selected = Ctl.L4, finish = Finish.BLACK))
     shot(out, "3-view-button", 2f, s.copy(layer = Layer.VIEW, shortcutsOn = true, selected = Ctl.LB, finish = Finish.BLACK))
+    for (c in tunable) shot(out, "tune-${c.name.lowercase()}", 2f, s.copy(page = Page.TUNE, selected = c), LivePad().apply { demo(c) })
     shot(out, "4-back-silver", 2.5f, s.copy(layer = Layer.BACK))
 }
