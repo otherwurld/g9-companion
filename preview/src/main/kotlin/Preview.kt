@@ -42,8 +42,9 @@ private fun shot(out: File, name: String, density: Float, s: UiState, live: Live
     scene.close()
 }
 
-/** Every state of the controller page, for the clickable web preview. Also prints where things are. */
-private fun tour(out: File, cfg: G9Config) {
+/** Every state of the controller page, for the clickable web preview. Slow, so it can be split in parts. */
+private fun tour(out: File, cfg: G9Config, part: Int, parts: Int) {
+    var n = 0
     var s by mutableStateOf(UiState(link = Link.READY, config = cfg))
     val live = LivePad()
     val scene = ImageComposeScene(1920, 1200, Density(1.5f)) {
@@ -53,10 +54,11 @@ private fun tour(out: File, cfg: G9Config) {
     }
     var t = 0L
     for (f in Finish.entries) for (l in Layer.entries) for (c in listOf<Ctl?>(null) + Ctl.entries.filter(l::shows)) {
+        if (n++ % parts != part) continue
         s = s.copy(finish = f, layer = l, selected = c)
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         var img = scene.render(t)
-        repeat(9) { t += 60_000_000L; img = scene.render(t) }
+        repeat(4) { t += 150_000_000L; img = scene.render(t) }
         File(out, "${f.name}-${l.name}-${c?.name ?: "none"}.webp".lowercase())
             .writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.WEBP, 82)!!.bytes)
     }
@@ -71,7 +73,7 @@ fun main(args: Array<String>) {
         back = mapOf(BackButton.L4 to BackAction.Press(PadKey.L3), BackButton.R4 to BackAction.Press(PadKey.R3), BackButton.R5 to BackAction.Press(PadKey.A)),
     )
     val s = UiState(link = Link.READY, config = cfg)
-    if (args.getOrNull(1) == "tour") return tour(out, cfg)
+    if (args.getOrNull(1) == "tour") return tour(out, cfg, args.getOrNull(2)?.toInt() ?: 0, args.getOrNull(3)?.toInt() ?: 1)
     val pressing = LivePad().apply { down[Ctl.A] = true; lx = 0.7f; ly = -0.6f; rt = 0.8f }
     shot(out, "1-front", 2f, s, pressing)
     shot(out, "2-back", 2f, s.copy(layer = Layer.BACK, selected = Ctl.L4, finish = Finish.BLACK))
