@@ -5,7 +5,7 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write # to add the APK to a release, which a tablet can install from directly
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,6 +21,13 @@ jobs:
           name: g9-companion-apk
           path: app/build/outputs/apk/release/*.apk
       - run: ./gradlew :app:lintRelease
+      - name: Release the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=0.1.${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-release.apk g9-companion-$v.apk
+          gh release create v$v g9-companion-$v.apk --prerelease --target ${{ github.sha }} --title "G9 Companion $v" --notes "Test build."
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

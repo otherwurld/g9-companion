@@ -14,7 +14,7 @@ It is unofficial, and not connected with Lenovo or GameSir.
 
 ## Installing
 
-Every push builds an APK, attached to the run on the Actions page as `g9-companion-apk`. Install the release build: Compose stutters in debug builds.
+Every push that passes its checks adds an APK to the Releases page. Open that page on the tablet, signed in to GitHub, and install the newest one. Use these release builds and not a debug build, because Compose stutters in debug builds.
 
 `app/sideload.keystore` and its password are in the repository on purpose, so each build installs over the last one. It proves nothing about who made an APK. Replace it before sharing the app with anyone.
 
