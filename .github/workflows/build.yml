@@ -1,6 +1,7 @@
 name: Build
+# Only runs when someone starts it by hand: no automatic builds, so no Actions minutes are used.
 on:
-  push:
+  workflow_dispatch:
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
