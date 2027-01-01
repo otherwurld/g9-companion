@@ -1,5 +1,6 @@
 package com.otherwurld.g9
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
     }
 
     // The controller's own input is shown on the drawing, so it must not also move focus around.
+    @SuppressLint("RestrictedApi") // lint mistakes the framework method for an androidx one
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val c = ctlOf(e.keyCode) ?: return super.dispatchKeyEvent(e)
         if (e.action == KeyEvent.ACTION_DOWN) hub.live.down[hub.place(c)] = true else hub.live.down.remove(hub.place(c))

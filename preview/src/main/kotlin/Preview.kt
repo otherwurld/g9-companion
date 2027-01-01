@@ -1,7 +1,7 @@
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.*
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -41,12 +41,34 @@ private fun shot(out: File, name: String, density: Float, s: UiState, live: Live
     scene.close()
 }
 
+/** Every state of the controller page, for the clickable web preview. Also prints where things are. */
+private fun tour(out: File, cfg: G9Config) {
+    var s by mutableStateOf(UiState(link = Link.READY, config = cfg))
+    val live = LivePad()
+    val scene = ImageComposeScene(1920, 1200, Density(1.5f)) {
+        CompositionLocalProvider(LocalFont provides barlow) {
+            Box(Modifier.fillMaxSize().background(Ink.page)) { FixedWidth { ControllerPage(s, live, NoActions) } }
+        }
+    }
+    var t = 0L
+    for (held in listOf(false, true)) for (c in listOf<Ctl?>(null) + Ctl.entries) {
+        s = s.copy(viewHeld = held, selected = c)
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        var img = scene.render(t)
+        repeat(9) { t += 60_000_000L; img = scene.render(t) }
+        File(out, "${if (held) "v" else "b"}-${c?.name ?: "none"}.webp")
+            .writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.WEBP, 82)!!.bytes)
+    }
+    scene.close()
+}
+
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "out").also { it.mkdirs() }
     val cfg = G9Config(
         back = mapOf(BackButton.L4 to BackAction.Press(PadKey.L3), BackButton.R4 to BackAction.Press(PadKey.R3), BackButton.R5 to BackAction.Press(PadKey.A)),
     )
     val s = UiState(link = Link.READY, config = cfg)
+    if (args.getOrNull(1) == "tour") return tour(out, cfg)
     val pressing = LivePad().apply { down[Ctl.A] = true; lx = 0.7f; ly = -0.6f; rt = 0.8f }
     shot(out, "1-buttons", 2f, s, pressing)
     shot(out, "2-back-button", 2f, s.copy(selected = Ctl.R5))
