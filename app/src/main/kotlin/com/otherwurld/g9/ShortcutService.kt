@@ -2,6 +2,7 @@ package com.otherwurld.g9
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.input.InputManager
 import android.hardware.usb.UsbManager
 import android.media.AudioManager
@@ -33,10 +34,14 @@ fun ctlOf(keyCode: Int): Ctl? = when (keyCode) {
 /** Turns View + button into Android actions. Only looks at the G9; every other key passes untouched. */
 class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener {
     private val hub get() = (application as App).hub
-    private val logic = ShortcutLogic { hub.state.value.shortcuts[it] }
+    private val logic = ShortcutLogic({ front != null && front == launcher }) { hub.state.value.shortcuts[it] }
+    /** The app last brought to the front. The notification shade and its like don't count. */
+    private var front: String? = null
+    private var launcher: String? = null
     private val known = HashMap<Int, Boolean>()
 
     override fun onServiceConnected() {
+        launcher = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         getSystemService(InputManager::class.java).registerInputDeviceListener(this, null)
         hub.state.update { it.copy(shortcutsOn = true) }
     }
@@ -82,6 +87,9 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
     override fun onInputDeviceAdded(id: Int) = forget(id)
     override fun onInputDeviceRemoved(id: Int) = forget(id)
     override fun onInputDeviceChanged(id: Int) = forget(id)
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        val app = e?.packageName?.toString() ?: return
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && app != "com.android.systemui") front = app
+    }
     override fun onInterrupt() = Unit
 }
