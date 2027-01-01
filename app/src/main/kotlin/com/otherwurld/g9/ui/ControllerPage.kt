@@ -68,6 +68,8 @@ interface PadActions {
     fun setShortcut(c: Ctl, a: TabletAction?)
     fun setGesture(g: Gesture, a: TabletAction?)
     fun turnOnShortcuts()
+    /** Where Android hides the switch that lets an app from outside the Play Store use Accessibility. */
+    fun openAppInfo()
     fun connect()
 }
 
@@ -392,14 +394,22 @@ private fun Overview(layer: Layer, s: UiState, act: PadActions) {
             T("Hold View and press a button to reach the parts of Android that are hard to swipe to.", Type.body, Modifier.widthIn(max = 360.dp), align = TextAlign.Center)
             if (!s.shortcutsOn) {
                 Spacer(Modifier.height(4.dp))
-                Big("Turn on shortcuts", true) { act.turnOnShortcuts() }
-                T("Android asks once, in Accessibility. If it says the setting is restricted, open App info, tap the three dots and allow restricted settings.", Type.body, color = Ink.faint, align = TextAlign.Center)
+                TurnOn(act)
             }
+            T(if (s.shortcutsOn) shortcutStatus(s) else GREYED_OUT, Type.body, Modifier.widthIn(max = 400.dp), color = Ink.faint, align = TextAlign.Center)
         } else {
             T("Press any button", Type.title, align = TextAlign.Center)
             T("It lights up here with what it does. Tap one to change it.", Type.body, Modifier.widthIn(max = 320.dp), align = TextAlign.Center)
         }
     }
+}
+
+const val GREYED_OUT = "In App info, tap the three dots, then Allow restricted settings. Try the switch once first, or it won't be there."
+
+@Composable
+private fun TurnOn(act: PadActions) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Big("Turn on shortcuts", true) { act.turnOnShortcuts() }
+    Big("It's greyed out", false) { act.openAppInfo() }
 }
 
 @Composable
@@ -481,8 +491,8 @@ private fun TabletPanel(c: Ctl, s: UiState, act: PadActions) {
         }
         Spacer(Modifier.height(4.dp))
         if (!s.shortcutsOn) {
-            Big("Turn on shortcuts", true) { act.turnOnShortcuts() }
-        }
+            TurnOn(act)
+        } else T(shortcutStatus(s), Type.body, color = Ink.soft, align = TextAlign.Center)
         Row(Modifier.fillMaxWidth()) { Key("Use as a normal button", false, can) { act.setBack(c, BackAction.None) } }
     }
 }

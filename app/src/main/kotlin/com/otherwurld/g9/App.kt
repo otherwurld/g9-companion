@@ -46,7 +46,6 @@ class Hub(private val app: Context) : PadActions {
         prefs.getString(SHORTCUTS, null)?.let { s -> state.update { it.copy(shortcuts = ShortcutText.read(s)) } }
         prefs.getString(GESTURES, null)?.let { s -> state.update { it.copy(gestures = GestureText.read(s)) } }
         Finish.entries.firstOrNull { it.name == prefs.getString(FINISH, null) }?.let { f -> state.update { it.copy(finish = f) } }
-        if (!prefs.contains(USED)) state.update { it.copy(page = Page.SETUPS) }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(ALLOWED)
         }
@@ -100,7 +99,13 @@ class Hub(private val app: Context) : PadActions {
         keepFirstBackup(stored)
         val original = try { ProfileText.read(firstBackup.readText(), stored) } catch (_: IllegalArgumentException) { null } catch (_: IOException) { null }
         remember(stored)
-        state.update { it.copy(link = Link.READY, config = stored, original = original, before = null, message = null) }
+        state.update { s ->
+            s.copy(link = Link.READY, config = stored, original = original, before = null, message = null, setup = Setup.entries.firstOrNull { it.isOn(stored) } ?: s.setup)
+        }
+        // The first time, Default is simply on. Not if something on a back button couldn't be put back.
+        if (!prefs.contains(USED) && original != null && BackButton.entries.none { stored.backAction(it) is BackAction.Unknown }) {
+            use(Setup.DEFAULT)
+        }
     }
 
     /** The shortcut service needs these even when the controller's settings haven't been read. */
@@ -174,6 +179,10 @@ class Hub(private val app: Context) : PadActions {
 
     override fun turnOnShortcuts() = app.startActivity(
         Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
+    override fun openAppInfo() = app.startActivity(
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", app.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 
     /** The controller sends swapped letters when its layout is swapped; this gives the button's real place. */

@@ -66,7 +66,7 @@ data class UiState(
     val link: Link = Link.NONE,
     val name: String = "Legion G9",
     val config: G9Config = G9Config(),
-    val page: Page = Page.BUTTONS,
+    val page: Page = Page.SETUPS,
     val selected: Ctl? = null,
     val layer: Layer = Layer.FRONT,
     val finish: Finish = Finish.DARK_SILVER,
@@ -74,8 +74,12 @@ data class UiState(
     /** What the tablet button does, if a back button is one. */
     val gestures: Map<Gesture, TabletAction> = defaultGestures,
     val shortcutsOn: Boolean = false,
+    /** The shortcut service has seen a press from the controller, so shortcuts can work. */
+    val shortcutsHear: Boolean = false,
+    /** The last thing a shortcut opened, and whether Android did it. */
+    val lastShortcut: Pair<TabletAction, Boolean>? = null,
     /** The setup being looked at, which isn't on the controller until it is used. */
-    val setup: Setup = Setup.SHOOTER,
+    val setup: Setup = Setup.DEFAULT,
     /** What a setup replaced, for Undo. */
     val before: G9Config? = null,
     /** What the controller held before this app first changed it. */

@@ -49,3 +49,14 @@ class ShortcutTest {
         assertEquals(mapOf(Ctl.Y to TabletAction.BACK), ShortcutText.read("LT=HOME;Y=BACK;Q=HOME;A=FLY"))
     }
 }
+
+class ShortcutStatusTest {
+    @Test fun saysWhatIsReallyHappening() {
+        val on = UiState(shortcutsOn = true)
+        assertTrue("off" in shortcutStatus(UiState()))
+        assertTrue("Press any button" in shortcutStatus(on))
+        assertTrue("heard" in shortcutStatus(on.copy(shortcutsHear = true)))
+        assertTrue("work" in shortcutStatus(on.copy(lastShortcut = TabletAction.RECENTS to true)))
+        assertTrue("wouldn't" in shortcutStatus(on.copy(lastShortcut = TabletAction.RECENTS to false)))
+    }
+}

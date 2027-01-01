@@ -40,3 +40,15 @@ object ShortcutText {
         if (c != null && a != null) c to a else null
     }.toMap()
 }
+
+/** Says plainly whether shortcuts work, and what to do next if they don't yet. */
+fun shortcutStatus(s: UiState): String {
+    val last = s.lastShortcut
+    return when {
+        !s.shortcutsOn -> "Shortcuts are off."
+        last != null && !last.second -> "Android wouldn't open ${last.first.label}. Try it again from another app."
+        last != null -> "Shortcuts work. Last used: ${last.first.label}."
+        s.shortcutsHear -> "Shortcuts are on and the controller is heard."
+        else -> "Shortcuts are on. Press any button on the controller to check them."
+    }
+}

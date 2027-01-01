@@ -54,13 +54,15 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
 
     override fun onUnbind(intent: Intent?): Boolean {
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(this)
-        hub.state.update { it.copy(shortcutsOn = false) }
+        hub.state.update { it.copy(shortcutsOn = false, shortcutsHear = false, lastShortcut = null) }
         return super.onUnbind(intent)
     }
 
     override fun onKeyEvent(e: KeyEvent): Boolean {
         val c = ctlOf(e.keyCode) ?: return false
-        if (!known.getOrPut(e.deviceId) { isG9(e.device) }) return false
+        // Android can briefly not know a controller that was just plugged in, so that isn't remembered as a no.
+        if (!(known[e.deviceId] ?: e.device?.let { d -> isG9(d).also { known[e.deviceId] = it } } ?: false)) return false
+        if (!hub.state.value.shortcutsHear) hub.state.update { it.copy(shortcutsHear = true) }
         val down = e.action == KeyEvent.ACTION_DOWN
         if (c == Ctl.HOME && (tabletDown || down && hub.tabletButtons.isNotEmpty())) {
             tabletDown = down
@@ -73,8 +75,7 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
         return r.swallow
     }
 
-    private fun isG9(d: InputDevice?): Boolean {
-        d ?: return false
+    private fun isG9(d: InputDevice): Boolean {
         // In Xbox mode only the USB maker's name tells a G9 from any other Xbox 360 pad.
         val maker = if (d.vendorId != 0x045E) null else getSystemService(UsbManager::class.java).deviceList.values
             .firstOrNull { it.padMode() == PadMode.XBOX }?.manufacturerName
@@ -82,8 +83,11 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
     }
 
     private fun run(a: TabletAction) {
-        fun volume(way: Int) = getSystemService(AudioManager::class.java).adjustSuggestedStreamVolume(way, AudioManager.STREAM_MUSIC, AudioManager.FLAG_SHOW_UI)
-        when (a) {
+        fun volume(way: Int): Boolean {
+            getSystemService(AudioManager::class.java).adjustSuggestedStreamVolume(way, AudioManager.STREAM_MUSIC, AudioManager.FLAG_SHOW_UI)
+            return true
+        }
+        val done = when (a) {
             TabletAction.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
             TabletAction.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
             TabletAction.QUICK_SETTINGS -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
@@ -94,6 +98,7 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
             TabletAction.VOLUME_UP -> volume(AudioManager.ADJUST_RAISE)
             TabletAction.VOLUME_DOWN -> volume(AudioManager.ADJUST_LOWER)
         }
+        hub.state.update { it.copy(lastShortcut = a to done) }
     }
 
     private fun forget(id: Int) { known.remove(id); logic.reset(); gestures.reset(); tabletDown = false }

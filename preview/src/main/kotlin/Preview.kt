@@ -33,6 +33,7 @@ private object NoActions : PadActions {
     override fun setShortcut(c: Ctl, a: TabletAction?) {}
     override fun setGesture(g: Gesture, a: TabletAction?) {}
     override fun turnOnShortcuts() {}
+    override fun openAppInfo() {}
     override fun connect() {}
 }
 
@@ -57,7 +58,7 @@ private fun LivePad.demo(c: Ctl?) {
 }
 
 /** Every state of the controller page, for the clickable web preview. Slow, so it can be split in parts. */
-private fun tour(out: File, cfg: G9Config, part: Int, parts: Int) {
+private fun tour(out: File, cfg: G9Config, part: Int, parts: Int, setupsOnly: Boolean) {
     var n = 0
     var s by mutableStateOf(UiState(link = Link.READY, config = cfg))
     val live = LivePad()
@@ -80,7 +81,7 @@ private fun tour(out: File, cfg: G9Config, part: Int, parts: Int) {
         s = s.copy(finish = f, layer = Layer.FRONT, selected = null, page = Page.SETUPS, setup = p)
         save("${f.name.substringBefore("_")}-SETUPS-${p.name}")
     }
-    for (f in Finish.entries) for ((name, l, c) in views) {
+    if (!setupsOnly) for (f in Finish.entries) for ((name, l, c) in views) {
         if (n++ % parts != part) continue
         val tune = name == "TUNE"
         live.demo(c.takeIf { tune })
@@ -97,8 +98,15 @@ fun main(args: Array<String>) {
         leftRing = lights, rightRing = lights,
         back = mapOf(BackButton.L4 to BackAction.Press(PadKey.L3), BackButton.R4 to BackAction.Press(PadKey.R3), BackButton.R5 to BackAction.Press(PadKey.A)),
     )
-    val s = UiState(link = Link.READY, config = cfg)
-    if (args.getOrNull(1) == "tour") return tour(out, cfg, args.getOrNull(2)?.toInt() ?: 0, args.getOrNull(3)?.toInt() ?: 1)
+    val s = UiState(link = Link.READY, config = cfg, page = Page.BUTTONS)
+    if (args.getOrNull(1) == "tour") return tour(out, cfg, args.getOrNull(2)?.toInt() ?: 0, args.getOrNull(3)?.toInt() ?: 1, args.getOrNull(4) == "setups")
+    if (args.getOrNull(1) == "default") {
+        val on = s.copy(page = Page.SETUPS, config = Setup.DEFAULT.on(cfg), original = cfg, before = cfg)
+        shot(out, "default-first", 1.5f, on); shot(out, "default-on", 1.5f, on.copy(shortcutsOn = true, before = null, lastShortcut = TabletAction.RECENTS to true))
+        shot(out, "view-off", 1.5f, s.copy(layer = Layer.VIEW))
+        shot(out, "tablet-off", 1.5f, s.copy(layer = Layer.BACK, selected = Ctl.L5, config = Setup.DEFAULT.on(cfg)))
+        return
+    }
     if (args.getOrNull(1) == "base") { // empty controllers to draw mock-ups on
         val off = cfg.copy(leftRing = lights.copy(effect = RingEffect.OFF), rightRing = lights.copy(effect = RingEffect.OFF))
         shot(out, "base-front", 1.5f, s.copy(page = Page.TUNE, config = off)); shot(out, "base-back", 1.5f, s.copy(page = Page.TUNE, layer = Layer.BACK, selected = Ctl.L5))

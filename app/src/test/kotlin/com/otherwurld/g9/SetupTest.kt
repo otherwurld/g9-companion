@@ -1,7 +1,7 @@
 package com.otherwurld.g9
 
 import com.otherwurld.g9.protocol.*
-import com.otherwurld.g9.ui.Setup
+import com.otherwurld.g9.ui.*
 import kotlin.test.*
 
 class SetupTest {
@@ -16,6 +16,13 @@ class SetupTest {
             assertEquals(listOf(25, 75), listOf(c.vibrationLeft, c.vibrationRight))
             assertEquals(mine.homeLight, c.homeLight); assertTrue(c.swapFaceButtons)
         }
+    }
+
+    @Test fun defaultComesFirstAndHasTheTabletButton() {
+        assertEquals(Setup.DEFAULT, Setup.entries.first())
+        assertEquals(listOf(Ctl.L5), Setup.DEFAULT.on(G9Config()).tabletButtons())
+        // and it stays when a game's setup is used
+        assertEquals(listOf(Ctl.L5), Setup.SHOOTER.on(Setup.DEFAULT.on(G9Config())).tabletButtons())
     }
 
     @Test fun roundedColoursStillCount() {

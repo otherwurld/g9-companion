@@ -37,8 +37,12 @@ import com.otherwurld.g9.protocol.*
 /** Ready-made settings for a kind of game. [lines] says what it does, in words that need no explaining. */
 enum class Setup(
     val label: String, val light: Hsb, private val stick: Zone, private val trigger: Zone, private val back: List<PadKey>,
-    val lines: List<Pair<String, String>>,
+    private val lines: List<Pair<String, String>>,
 ) {
+    /** For getting around Android. Its lines come from the tablet button's own settings. */
+    DEFAULT(
+        "Default", Hsb(0, 0, 100), Zone(10, 100), Zone(5, 95), listOf(PadKey.VIEW, PadKey.B, PadKey.HOME, PadKey.A), emptyList(),
+    ),
     SHOOTER(
         "Shooter", Hsb(10, 100, 100), Zone(7, 95), Zone(3, 50), listOf(PadKey.L3, PadKey.R3, PadKey.B, PadKey.A),
         listOf("LT RT" to "Fire with half a pull", "Sticks" to "React to smaller moves", "L4" to "Sprint", "R4" to "Melee", "L5" to "Crouch", "R5" to "Jump"),
@@ -66,6 +70,18 @@ enum class Setup(
         )
     }
 
+    fun lines(s: UiState): List<Pair<String, String>> {
+        if (this == DEFAULT) {
+            fun does(g: Gesture) = s.gestures[g]?.label ?: "Nothing"
+            return listOf(
+                "L5 tap" to does(Gesture.TAP), "R5" to "Select", "L5 twice" to does(Gesture.DOUBLE), "R4" to "Back",
+                "L5 hold" to does(Gesture.HOLD), "L4" to "Hold for shortcuts",
+            )
+        }
+        val tablet = s.config.tabletButtons().map { it.cap }
+        return lines.map { (cap, what) -> cap to if (cap in tablet) "Your tablet button" else what }
+    }
+
     /** Colours are left out: the controller rounds them, and a new colour doesn't make it another setup. */
     fun isOn(c: G9Config) = on(c).copy(leftRing = c.leftRing, rightRing = c.rightRing) == c
 }
@@ -74,7 +90,7 @@ enum class Setup(
 fun SetupPanel(s: UiState, act: PadActions, modifier: Modifier) {
     val can = s.link == Link.READY && !s.busy
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        T("What are you playing?", Type.title)
+        T("Pick a setup", Type.title)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Setup.entries.forEach { p -> Card(p, p == s.setup, can && p.isOn(s.config), Modifier.weight(1f)) { act.pick(p) } }
@@ -82,12 +98,11 @@ fun SetupPanel(s: UiState, act: PadActions, modifier: Modifier) {
         Spacer(Modifier.height(18.dp))
         AnimatedContent(s.setup, transitionSpec = { (fadeIn(tween(160, 40)) togetherWith fadeOut(tween(90))) using SizeTransform(clip = false) }) { p ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val tablet = s.config.tabletButtons().map { it.cap }
-                p.lines.map { (cap, what) -> cap to if (cap in tablet) "Your tablet button" else what }.chunked(2).forEach { pair ->
+                p.lines(s).chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         pair.forEach { (cap, what) ->
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.width(64.dp).height(30.dp).clip(RoundedCornerShape(8.dp)).background(Ink.raised), contentAlignment = Alignment.Center) { T(cap, Type.cap, lines = 1) }
+                                Box(Modifier.width(76.dp).height(30.dp).clip(RoundedCornerShape(8.dp)).background(Ink.raised), contentAlignment = Alignment.Center) { T(cap, Type.cap, lines = 1) }
                                 T(what, Type.label, lines = 1)
                             }
                         }
@@ -100,9 +115,16 @@ fun SetupPanel(s: UiState, act: PadActions, modifier: Modifier) {
             val on = can && s.setup.isOn(s.config)
             Press(if (on) "${s.setup.label} is on" else "Use ${s.setup.label}", if (on) Ink.raised else Ink.hot, if (on) Ink.soft else Ink.onHot, can && !on) { act.use(s.setup) }
             if (s.before != null) Press("Undo", Ink.raised, Ink.text, can) { act.undo() }
+            if (s.setup == Setup.DEFAULT && !s.shortcutsOn) {
+                Press("Turn on shortcuts", if (on) Ink.hot else Ink.raised, if (on) Ink.onHot else Ink.text, true) { act.turnOnShortcuts() }
+                Press("It's greyed out", Ink.raised, Ink.text, true) { act.openAppInfo() }
+            }
         }
         Spacer(Modifier.height(10.dp))
-        T("Names are what most of these games use. Some games differ.", Type.body, color = Ink.faint, align = TextAlign.Center)
+        T(
+            if (s.setup != Setup.DEFAULT) "Names are what most of these games use. Some games differ."
+            else if (s.shortcutsOn) shortcutStatus(s)
+            else "L5 works once shortcuts are on. If the switch is greyed out: $GREYED_OUT", Type.body, color = Ink.faint, align = TextAlign.Center)
     }
 }
 
@@ -135,6 +157,10 @@ private fun DrawScope.icon(p: Setup, ink: Color) {
     val o = center; val r = size.width * 0.38f; val w = size.width * 0.065f; val line = Stroke(w, cap = StrokeCap.Round)
     fun bar(a: Offset, b: Offset) = drawLine(ink, o + a * r, o + b * r, w, StrokeCap.Round)
     when (p) {
+        Setup.DEFAULT -> {
+            drawRoundRect(ink, o + Offset(-r * 1.15f, -r * 0.78f), Size(r * 2.3f, r * 1.56f), CornerRadius(r * 0.26f), style = line)
+            bar(Offset(-0.36f, 0.44f), Offset(0.36f, 0.44f))
+        }
         Setup.SHOOTER -> {
             drawCircle(ink, r * 0.80f, o, style = line); drawCircle(ink, w * 0.8f, o)
             for (d in listOf(Offset(0f, 1f), Offset(0f, -1f), Offset(1f, 0f), Offset(-1f, 0f))) bar(d * 0.55f, d * 1.15f)
