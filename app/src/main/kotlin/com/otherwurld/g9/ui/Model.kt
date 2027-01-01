@@ -71,6 +71,8 @@ data class UiState(
     val layer: Layer = Layer.FRONT,
     val finish: Finish = Finish.DARK_SILVER,
     val shortcuts: Map<Ctl, TabletAction> = defaultShortcuts,
+    /** What the tablet button does, if a back button is one. */
+    val gestures: Map<Gesture, TabletAction> = defaultGestures,
     val shortcutsOn: Boolean = false,
     /** The setup being looked at, which isn't on the controller until it is used. */
     val setup: Setup = Setup.SHOOTER,

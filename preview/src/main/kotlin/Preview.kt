@@ -31,6 +31,7 @@ private object NoActions : PadActions {
     override fun setFinish(f: Finish) {}
     override fun setBack(c: Ctl, a: BackAction) {}
     override fun setShortcut(c: Ctl, a: TabletAction?) {}
+    override fun setGesture(g: Gesture, a: TabletAction?) {}
     override fun turnOnShortcuts() {}
     override fun connect() {}
 }
@@ -101,6 +102,11 @@ fun main(args: Array<String>) {
     if (args.getOrNull(1) == "base") { // empty controllers to draw mock-ups on
         val off = cfg.copy(leftRing = lights.copy(effect = RingEffect.OFF), rightRing = lights.copy(effect = RingEffect.OFF))
         shot(out, "base-front", 1.5f, s.copy(page = Page.TUNE, config = off)); shot(out, "base-back", 1.5f, s.copy(page = Page.TUNE, layer = Layer.BACK, selected = Ctl.L5))
+        return
+    }
+    if (args.getOrNull(1) == "tablet") {
+        val t = s.copy(layer = Layer.BACK, selected = Ctl.L5, config = cfg.copy(back = cfg.back + (BackButton.L5 to tabletKey)))
+        shot(out, "tablet-off", 1.5f, t); shot(out, "tablet-on", 1.5f, t.copy(shortcutsOn = true)); shot(out, "tablet-pick", 1.5f, s.copy(layer = Layer.BACK, selected = Ctl.L5))
         return
     }
     val pressing = LivePad().apply { down[Ctl.A] = true; lx = 0.7f; ly = -0.6f; rt = 0.8f }

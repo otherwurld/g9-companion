@@ -66,6 +66,7 @@ interface PadActions {
     fun setFinish(f: Finish)
     fun setBack(c: Ctl, a: BackAction)
     fun setShortcut(c: Ctl, a: TabletAction?)
+    fun setGesture(g: Gesture, a: TabletAction?)
     fun turnOnShortcuts()
     fun connect()
 }
@@ -80,6 +81,7 @@ fun describe(c: Ctl, s: UiState): String? {
     val b = c.back
     if (b != null) return when (val a = s.config.backAction(b)) {
         BackAction.None -> "Not set"
+        tabletKey -> "Tablet button"
         is BackAction.Press -> a.key.label
         is BackAction.Run -> "Macro, ${a.macro.steps.size} steps"
         is BackAction.Unknown -> "Macro"
@@ -204,14 +206,16 @@ private fun Side(
                     val lines = placed.map { (c, y) ->
                         val g = if (c.left) grips.first else grips.second
                         val pts = g.lead(c)
+                        val edgeX = if (back) g.seam else g.inner // where the grip ends and the dark begins
                         val end = g.inner + g.dir * (gutter.toPx() - 6.dp.toPx())
                         val onGrip = Path().apply {
                             moveTo(pts[0].x, pts[0].y)
                             pts.drop(1).forEach { lineTo(it.x, it.y) }
-                            lineTo(g.inner, pts.last().y)
+                            lineTo(edgeX, pts.last().y)
                         }
                         val onScreen = Path().apply {
-                            moveTo(g.inner, pts.last().y)
+                            moveTo(edgeX, pts.last().y)
+                            lineTo(g.inner, pts.last().y)
                             lineTo(end - g.dir * 6.dp.toPx(), y)
                             lineTo(end, y)
                         }
@@ -267,7 +271,7 @@ private fun Side(
                 when {
                     c == null -> Overview(on, s, act)
                     on == Layer.VIEW -> ShortcutPanel(c, s, act)
-                    c.back != null -> BackPanel(c, s, act)
+                    c.back != null -> if (s.config.backAction(c.back) == tabletKey) TabletPanel(c, s, act) else BackPanel(c, s, act)
                     else -> FixedPanel(c, s, act)
                 }
             }
@@ -441,9 +445,45 @@ private fun BackPanel(c: Ctl, s: UiState, act: PadActions) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Key("Home", now == BackAction.Press(PadKey.HOME), can) { act.setBack(c, BackAction.Press(PadKey.HOME)) }
+            Key("Tablet button", false, can) { act.setBack(c, tabletKey) }
             Key("Nothing", now == BackAction.None, can) { act.setBack(c, BackAction.None) }
         }
+    }
+}
+
+/** A back button that works the tablet instead of the game. */
+@Composable
+private fun TabletPanel(c: Ctl, s: UiState, act: PadActions) {
+    var editing by remember(c) { mutableStateOf<Gesture?>(null) }
+    val can = s.link == Link.READY && !s.busy
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val g = editing
+        if (g != null) {
+            T("${g.label} ${c.cap}", Type.title, align = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+            (TabletAction.entries.map { it to it.label } + (null to "Nothing")).chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { (a, label) -> Key(label, s.gestures[g] == a, true) { act.setGesture(g, a); editing = null } }
+                }
+            }
+            return@Column
+        }
+        PanelTitle(c, if (s.shortcutsOn) "Your tablet button. Games never see it." else "Turn on shortcuts in Accessibility to use it as your tablet button.")
+        Spacer(Modifier.height(4.dp))
+        Gesture.entries.forEach { e ->
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp)).background(Ink.raised).clickable(role = Role.Button) { editing = e }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { T(e.label, Type.label, Modifier.weight(1f)); T(s.gestures[e]?.label ?: "Nothing", Type.label, color = Ink.hot, lines = 1) }
+        }
+        Spacer(Modifier.height(4.dp))
+        if (!s.shortcutsOn) {
+            Big("Turn on shortcuts", true) { act.turnOnShortcuts() }
+        }
+        Row(Modifier.fillMaxWidth()) { Key("Use as a normal button", false, can) { act.setBack(c, BackAction.None) } }
     }
 }
 

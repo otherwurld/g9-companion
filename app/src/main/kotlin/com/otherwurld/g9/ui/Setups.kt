@@ -56,13 +56,13 @@ enum class Setup(
         listOf("LT RT" to "Short, like buttons", "Sticks" to "Full tilt sooner", "L4" to "Select", "R4" to "Start", "L5" to "L shoulder", "R5" to "R shoulder"),
     );
 
-    /** Vibration, the Home light and the button layout are yours, so they stay as they are. */
+    /** Vibration, the Home light, the button layout and a tablet button are yours, so they stay as they are. */
     fun on(c: G9Config): G9Config {
         val ring = Ring(light, RingEffect.SOLID, c.leftRing.speed, c.leftRing.level)
         return c.copy(
             leftStick = stick, rightStick = stick, leftTrigger = trigger, rightTrigger = trigger,
             quickLeft = false, quickRight = false, diagonalLock = false, swapStickDpad = false, leftRing = ring, rightRing = ring,
-            back = BackButton.entries.associateWith { BackAction.Press(back[it.ordinal]) },
+            back = BackButton.entries.associateWith { b -> if (c.backAction(b) == tabletKey) tabletKey else BackAction.Press(back[b.ordinal]) },
         )
     }
 
@@ -82,7 +82,8 @@ fun SetupPanel(s: UiState, act: PadActions, modifier: Modifier) {
         Spacer(Modifier.height(18.dp))
         AnimatedContent(s.setup, transitionSpec = { (fadeIn(tween(160, 40)) togetherWith fadeOut(tween(90))) using SizeTransform(clip = false) }) { p ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                p.lines.chunked(2).forEach { pair ->
+                val tablet = s.config.tabletButtons().map { it.cap }
+                p.lines.map { (cap, what) -> cap to if (cap in tablet) "Your tablet button" else what }.chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         pair.forEach { (cap, what) ->
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

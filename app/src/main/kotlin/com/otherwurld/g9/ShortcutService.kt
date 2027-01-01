@@ -6,10 +6,13 @@ import android.content.pm.PackageManager
 import android.hardware.input.InputManager
 import android.hardware.usb.UsbManager
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.otherwurld.g9.ui.Ctl
+import com.otherwurld.g9.ui.GestureLogic
 import com.otherwurld.g9.ui.ShortcutLogic
 import com.otherwurld.g9.ui.TabletAction
 import kotlinx.coroutines.flow.update
@@ -35,6 +38,9 @@ fun ctlOf(keyCode: Int): Ctl? = when (keyCode) {
 class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener {
     private val hub get() = (application as App).hub
     private val logic = ShortcutLogic({ front != null && front == launcher }) { hub.state.value.shortcuts[it] }
+    private val timer = Handler(Looper.getMainLooper())
+    private val gestures = GestureLogic({ hub.state.value.gestures[it] }, { ms, f -> Runnable(f).let { timer.postDelayed(it, ms); { timer.removeCallbacks(it) } } }, ::run)
+    private var tabletDown = false
     /** The app last brought to the front. The notification shade and its like don't count. */
     private var front: String? = null
     private var launcher: String? = null
@@ -55,7 +61,14 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
     override fun onKeyEvent(e: KeyEvent): Boolean {
         val c = ctlOf(e.keyCode) ?: return false
         if (!known.getOrPut(e.deviceId) { isG9(e.device) }) return false
-        val r = logic.key(hub.place(c), e.action == KeyEvent.ACTION_DOWN)
+        val down = e.action == KeyEvent.ACTION_DOWN
+        if (c == Ctl.HOME && (tabletDown || down && hub.tabletButtons.isNotEmpty())) {
+            tabletDown = down
+            hub.tabletButtons.forEach { if (down) hub.live.down[it] = true else hub.live.down.remove(it) }
+            gestures.key(down)
+            return true
+        }
+        val r = logic.key(hub.place(c), down)
         r.run?.let(::run)
         return r.swallow
     }
@@ -83,7 +96,7 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
         }
     }
 
-    private fun forget(id: Int) { known.remove(id); logic.reset() }
+    private fun forget(id: Int) { known.remove(id); logic.reset(); gestures.reset(); tabletDown = false }
     override fun onInputDeviceAdded(id: Int) = forget(id)
     override fun onInputDeviceRemoved(id: Int) = forget(id)
     override fun onInputDeviceChanged(id: Int) = forget(id)

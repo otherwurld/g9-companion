@@ -44,6 +44,7 @@ class Hub(private val app: Context) : PadActions {
 
     init {
         prefs.getString(SHORTCUTS, null)?.let { s -> state.update { it.copy(shortcuts = ShortcutText.read(s)) } }
+        prefs.getString(GESTURES, null)?.let { s -> state.update { it.copy(gestures = GestureText.read(s)) } }
         Finish.entries.firstOrNull { it.name == prefs.getString(FINISH, null) }?.let { f -> state.update { it.copy(finish = f) } }
         if (!prefs.contains(USED)) state.update { it.copy(page = Page.SETUPS) }
         val filter = IntentFilter().apply {
@@ -98,9 +99,16 @@ class Hub(private val app: Context) : PadActions {
         stored = (client ?: return).readAll().config
         keepFirstBackup(stored)
         val original = try { ProfileText.read(firstBackup.readText(), stored) } catch (_: IllegalArgumentException) { null } catch (_: IOException) { null }
-        prefs.edit().putBoolean(SWAPPED, stored.swapFaceButtons).apply()
+        remember(stored)
         state.update { it.copy(link = Link.READY, config = stored, original = original, before = null, message = null) }
     }
+
+    /** The shortcut service needs these even when the controller's settings haven't been read. */
+    private fun remember(c: G9Config) = prefs.edit().putBoolean(SWAPPED, c.swapFaceButtons)
+        .putString(TABLET, c.tabletButtons().joinToString(",") { it.name }).apply()
+
+    /** The back buttons that send Home for the tablet, as last seen on the controller. */
+    val tabletButtons get() = prefs.getString(TABLET, "")!!.split(',').mapNotNull { n -> Ctl.entries.firstOrNull { it.name == n } }
 
     private val firstBackup = File(app.filesDir, "before-g9-companion.g9profile")
 
@@ -119,6 +127,7 @@ class Hub(private val app: Context) : PadActions {
             val c = client ?: return@launch
             try {
                 stored = c.apply(stored, edit(stored))
+                remember(stored)
             } catch (e: G9Exception) {
                 try {
                     read(); failed(e, Link.READY)
@@ -158,6 +167,11 @@ class Hub(private val app: Context) : PadActions {
         prefs.edit().putString(SHORTCUTS, ShortcutText.write(state.value.shortcuts)).apply()
     }
 
+    override fun setGesture(g: Gesture, a: TabletAction?) {
+        state.update { it.copy(gestures = if (a == null) it.gestures - g else it.gestures + (g to a)) }
+        prefs.edit().putString(GESTURES, GestureText.write(state.value.gestures)).apply()
+    }
+
     override fun turnOnShortcuts() = app.startActivity(
         Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
@@ -172,6 +186,8 @@ class Hub(private val app: Context) : PadActions {
         const val SHORTCUTS = "shortcuts"
         const val SWAPPED = "swapped"
         const val FINISH = "finish"
+        const val GESTURES = "gestures"
+        const val TABLET = "tabletButtons"
         const val USED = "setupUsed"
     }
 }
