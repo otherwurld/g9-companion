@@ -90,6 +90,7 @@ data class UiState(
     val before: G9Config? = null,
     /** What the controller held before this app first changed it. */
     val original: G9Config? = null,
+    val update: Update = Update.None,
     val message: String? = null,
     val busy: Boolean = false,
 )

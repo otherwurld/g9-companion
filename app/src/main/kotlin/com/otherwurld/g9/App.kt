@@ -30,6 +30,7 @@ class Hub(private val app: Context) : PadActions {
     private val usb = app.getSystemService(UsbManager::class.java)
     private val prefs = app.getSharedPreferences("g9", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    val updater = Updater(app, scope)
     /** The controller is only ever talked to from this one thread. */
     private val wire = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
 
@@ -43,6 +44,7 @@ class Hub(private val app: Context) : PadActions {
     private var asked: String? = null
 
     init {
+        scope.launch { updater.state.collect { u -> state.update { it.copy(update = u) } } }
         prefs.getString(SHORTCUTS, null)?.let { s -> state.update { it.copy(shortcuts = ShortcutText.read(s)) } }
         prefs.getString(GESTURES, null)?.let { s -> state.update { it.copy(gestures = GestureText.read(s)) } }
         Finish.entries.firstOrNull { it.name == prefs.getString(FINISH, null) }?.let { f -> state.update { it.copy(finish = f) } }
@@ -61,8 +63,10 @@ class Hub(private val app: Context) : PadActions {
             // Opens by itself until it has been finished or put off once. A switch that is already on needs a moment to connect.
             state.update { it.copy(shortcutsAllowed = a, guide = it.guide || !a && !it.shortcutsOn && !prefs.getBoolean(GUIDED, false)) }
             refresh()
+            updater.check()
         } }
 
+    override fun update() = updater.install()
     override fun connect() { asked = null; openDevice = null; refresh() }
 
     fun refresh() {

@@ -73,6 +73,8 @@ interface PadActions {
     /** Where Android hides the switch that lets an app from outside the Play Store use Accessibility. */
     fun openAppInfo()
     fun connect()
+    /** Downloads and installs the newer version of the app. */
+    fun update()
 }
 
 @Composable
@@ -142,6 +144,7 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp)) {
             StatusLine(s, act, Modifier.align(Alignment.CenterStart).widthIn(max = 380.dp))
             PageTabs(s.page, act::open, Modifier.align(Alignment.Center))
+            UpdatePill(s.update, Modifier.align(Alignment.CenterEnd), act::update)
         }
         Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 20.dp)) {
             Crossfade(s.page, Modifier.align(Alignment.Center), tween(180)) { page ->

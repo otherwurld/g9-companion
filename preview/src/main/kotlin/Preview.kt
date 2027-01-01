@@ -36,6 +36,7 @@ private object NoActions : PadActions {
     override fun openAccessibility() {}
     override fun openAppInfo() {}
     override fun connect() {}
+    override fun update() {}
 }
 
 /** 2560x1600 is the Legion Y700's screen; [density] 2 or 2.5 covers its display-size settings. */
@@ -113,6 +114,10 @@ fun main(args: Array<String>) {
         val on = g.copy(shortcutsOn = true, shortcutsAllowed = true)
         shot(out, "guide-1", 1.5f, g); shot(out, "guide-2", 1.5f, g.copy(triedSwitch = true)); shot(out, "guide-stopped", 1.5f, g.copy(shortcutsAllowed = true))
         shot(out, "guide-3", 1.5f, on); shot(out, "guide-4", 1.5f, on.copy(lastShortcut = TabletAction.RECENTS to true))
+        return
+    }
+    if (args.getOrNull(1) == "update") {
+        shot(out, "update", 1.5f, s.copy(page = Page.SETUPS, original = cfg, shortcutsOn = true, update = Update.Ready("0.1.12")))
         return
     }
     if (args.getOrNull(1) == "base") { // empty controllers to draw mock-ups on
