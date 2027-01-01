@@ -508,7 +508,7 @@ private fun ShortcutPanel(c: Ctl, s: UiState, act: PadActions) {
             PanelTitle(c, if (c == Ctl.VIEW) "Hold View, then press another button." else "This one can't be used with View. Pick a bumper, a stick click, or A, B, X or Y.")
             return@Column
         }
-        PanelTitle(c, "Choose what View + ${c.cap} opens")
+        PanelTitle(c, "Choose what View + ${c.cap} does")
         Spacer(Modifier.height(4.dp))
         (TabletAction.entries.map { it to it.label } + (null to "Nothing")).chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

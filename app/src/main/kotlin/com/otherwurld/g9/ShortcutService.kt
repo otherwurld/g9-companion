@@ -1,8 +1,10 @@
 package com.otherwurld.g9
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Path
 import android.hardware.input.InputManager
 import android.hardware.usb.UsbManager
 import android.media.AudioManager
@@ -10,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.otherwurld.g9.ui.Ctl
 import com.otherwurld.g9.ui.GestureLogic
@@ -95,11 +98,44 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
             TabletAction.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
             TabletAction.SCREENSHOT -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
             TabletAction.LOCK -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            TabletAction.POWER -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG)
+            TabletAction.CLOSE_APP -> closeApp()
+            // Asking for recent apps while they are showing opens the app before this one.
+            TabletAction.LAST_APP -> performGlobalAction(GLOBAL_ACTION_RECENTS).also { if (it) timer.postDelayed({ performGlobalAction(GLOBAL_ACTION_RECENTS) }, 350) }
+            TabletAction.PLAY_PAUSE -> {
+                val audio = getSystemService(AudioManager::class.java)
+                for (way in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) audio.dispatchMediaKeyEvent(KeyEvent(way, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+                true
+            }
+            TabletAction.MUTE -> volume(AudioManager.ADJUST_TOGGLE_MUTE)
             TabletAction.VOLUME_UP -> volume(AudioManager.ADJUST_RAISE)
             TabletAction.VOLUME_DOWN -> volume(AudioManager.ADJUST_LOWER)
         }
         hub.state.update { it.copy(lastShortcut = a to done) }
     }
+
+    /**
+     * Android doesn't let an app stop another one, so this does what a finger does: opens recent
+     * apps, where the app just left is in the middle, and swipes it away. Never from the home
+     * screen, where that would close whatever was used last.
+     */
+    private fun closeApp(): Boolean {
+        if (closing || front == null || front == launcher || !performGlobalAction(GLOBAL_ACTION_RECENTS)) return false
+        closing = true
+        timer.postDelayed({
+            val screen = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+            val up = Path().apply { moveTo(screen.exactCenterX(), screen.height() * 0.55f); lineTo(screen.exactCenterX(), screen.height() * 0.05f) }
+            val swipe = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(up, 0, 150)).build()
+            val sent = dispatchGesture(swipe, object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) { timer.postDelayed({ closing = false; performGlobalAction(GLOBAL_ACTION_HOME) }, 450) }
+                override fun onCancelled(g: GestureDescription?) = failed()
+            }, null)
+            if (!sent) failed()
+        }, 700)
+        return true
+    }
+    private var closing = false
+    private fun failed() { closing = false; hub.state.update { it.copy(lastShortcut = TabletAction.CLOSE_APP to false) } }
 
     override fun onInputDeviceAdded(id: Int) { known.remove(id) }
     // Android also reports a change for small things, so a held View must survive it.

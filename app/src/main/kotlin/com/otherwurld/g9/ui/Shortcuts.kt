@@ -47,7 +47,7 @@ fun shortcutStatus(s: UiState): String {
     return when {
         !s.shortcutsOn && s.shortcutsAllowed -> "Android stopped the shortcuts."
         !s.shortcutsOn -> "Shortcuts are off."
-        last != null && !last.second -> "Android wouldn't open ${last.first.label}. Try it again from another app."
+        last != null && !last.second -> "${last.first.label} didn't work. Try it again from another app."
         last != null -> "Shortcuts work. Last used: ${last.first.label}."
         s.shortcutsHear -> "Shortcuts are on and the controller is heard."
         else -> "Shortcuts are on. Press any button on the controller to check them."

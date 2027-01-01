@@ -40,7 +40,7 @@ class ShortcutTest {
 
     @Test fun unassignedButtonsPassThrough() {
         logic.key(Ctl.VIEW, true)
-        assertFalse(logic.key(Ctl.X, true).swallow)
+        assertFalse(logic.key(Ctl.LS, true).swallow)
     }
 
     @Test fun savesAndLoads() {
@@ -58,7 +58,7 @@ class ShortcutStatusTest {
         assertTrue("heard" in shortcutStatus(on.copy(shortcutsHear = true)))
         assertTrue("stopped" in shortcutStatus(UiState(shortcutsAllowed = true)))
         assertTrue("work" in shortcutStatus(on.copy(lastShortcut = TabletAction.RECENTS to true)))
-        assertTrue("wouldn't" in shortcutStatus(on.copy(lastShortcut = TabletAction.RECENTS to false)))
+        assertTrue("didn't" in shortcutStatus(on.copy(lastShortcut = TabletAction.RECENTS to false)))
     }
 }
 

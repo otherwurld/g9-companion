@@ -25,13 +25,15 @@ enum class Ctl(val cap: String, val full: String, val left: Boolean, val back: B
 /** What a shortcut can do on the tablet. */
 enum class TabletAction(val label: String) {
     RECENTS("Recent apps"), NOTIFICATIONS("Notifications"), QUICK_SETTINGS("Quick settings"),
-    HOME("Home screen"), BACK("Back"), SCREENSHOT("Screenshot"), LOCK("Lock screen"),
-    VOLUME_UP("Volume up"), VOLUME_DOWN("Volume down"),
+    HOME("Home screen"), BACK("Back"), CLOSE_APP("Close app"), LAST_APP("Last app"),
+    SCREENSHOT("Screenshot"), PLAY_PAUSE("Play or pause"), MUTE("Mute"),
+    VOLUME_UP("Volume up"), VOLUME_DOWN("Volume down"), LOCK("Lock screen"), POWER("Power menu"),
 }
 
 val defaultShortcuts = mapOf(
     Ctl.LB to TabletAction.RECENTS, Ctl.RB to TabletAction.QUICK_SETTINGS,
     Ctl.Y to TabletAction.NOTIFICATIONS, Ctl.A to TabletAction.HOME, Ctl.B to TabletAction.BACK,
+    Ctl.X to TabletAction.CLOSE_APP,
 )
 
 /** What is being pressed right now. Read only while drawing, so stick movement never recomposes. */

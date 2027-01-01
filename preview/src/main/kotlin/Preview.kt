@@ -116,6 +116,11 @@ fun main(args: Array<String>) {
         shot(out, "guide-3", 1.5f, on); shot(out, "guide-4", 1.5f, on.copy(lastShortcut = TabletAction.RECENTS to true))
         return
     }
+    if (args.getOrNull(1) == "view") {
+        val v = s.copy(layer = Layer.VIEW, shortcutsOn = true)
+        shot(out, "view-all", 1.5f, v); shot(out, "view-pick", 1.5f, v.copy(selected = Ctl.X))
+        return
+    }
     if (args.getOrNull(1) == "update") {
         shot(out, "update", 1.5f, s.copy(page = Page.SETUPS, original = cfg, shortcutsOn = true, update = Update.Ready("0.1.12")))
         return
