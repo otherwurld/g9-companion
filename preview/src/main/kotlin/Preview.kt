@@ -66,17 +66,25 @@ private fun tour(out: File, cfg: G9Config, part: Int, parts: Int) {
         }
     }
     var t = 0L
+    fun save(name: String) {
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        var img = scene.render(t)
+        repeat(4) { t += 150_000_000L; img = scene.render(t) }
+        File(out, "$name.webp".lowercase()).writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.WEBP, 82)!!.bytes)
+    }
     val views = Layer.entries.flatMap { l -> (listOf<Ctl?>(null) + Ctl.entries.filter(l::shows)).map { Triple(l.name, l, it) } } + tunable.map { Triple("TUNE", Layer.FRONT, it) }
+    for (f in Finish.entries) for (p in Setup.entries) {
+        if (n++ % parts != part) continue
+        live.demo(null)
+        s = s.copy(finish = f, layer = Layer.FRONT, selected = null, page = Page.SETUPS, setup = p)
+        save("${f.name.substringBefore("_")}-SETUPS-${p.name}")
+    }
     for (f in Finish.entries) for ((name, l, c) in views) {
         if (n++ % parts != part) continue
         val tune = name == "TUNE"
         live.demo(c.takeIf { tune })
         s = s.copy(finish = f, layer = l, selected = c, page = if (tune) Page.TUNE else Page.BUTTONS)
-        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        var img = scene.render(t)
-        repeat(4) { t += 150_000_000L; img = scene.render(t) }
-        File(out, "${f.name.substringBefore("_")}-$name-${c?.name ?: "none"}.webp".lowercase())
-            .writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.WEBP, 82)!!.bytes)
+        save("${f.name.substringBefore("_")}-$name-${c?.name ?: "none"}")
     }
     scene.close()
 }
@@ -90,6 +98,11 @@ fun main(args: Array<String>) {
     )
     val s = UiState(link = Link.READY, config = cfg)
     if (args.getOrNull(1) == "tour") return tour(out, cfg, args.getOrNull(2)?.toInt() ?: 0, args.getOrNull(3)?.toInt() ?: 1)
+    if (args.getOrNull(1) == "base") { // empty controllers to draw mock-ups on
+        val off = cfg.copy(leftRing = lights.copy(effect = RingEffect.OFF), rightRing = lights.copy(effect = RingEffect.OFF))
+        shot(out, "base-front", 1.5f, s.copy(page = Page.TUNE, config = off)); shot(out, "base-back", 1.5f, s.copy(page = Page.TUNE, layer = Layer.BACK, selected = Ctl.L5))
+        return
+    }
     val pressing = LivePad().apply { down[Ctl.A] = true; lx = 0.7f; ly = -0.6f; rt = 0.8f }
     shot(out, "1-front", 2f, s, pressing)
     shot(out, "2-back", 2f, s.copy(layer = Layer.BACK, selected = Ctl.L4, finish = Finish.BLACK))
