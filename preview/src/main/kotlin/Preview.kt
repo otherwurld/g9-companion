@@ -21,6 +21,10 @@ private val barlow = FontFamily(
 
 private object NoActions : PadActions {
     override fun open(p: Page) {}
+    override fun pick(p: Setup) {}
+    override fun use(p: Setup) {}
+    override fun undo() {}
+    override fun restore() {}
     override fun tune(edit: (G9Config) -> G9Config) {}
     override fun select(c: Ctl?) {}
     override fun show(l: Layer) {}
@@ -91,5 +95,7 @@ fun main(args: Array<String>) {
     shot(out, "2-back", 2f, s.copy(layer = Layer.BACK, selected = Ctl.L4, finish = Finish.BLACK))
     shot(out, "3-view-button", 2f, s.copy(layer = Layer.VIEW, shortcutsOn = true, selected = Ctl.LB, finish = Finish.BLACK))
     for (c in tunable) shot(out, "tune-${c.name.lowercase()}", 2f, s.copy(page = Page.TUNE, selected = c), LivePad().apply { demo(c) })
+    for (p in Setup.entries) shot(out, "setup-${p.name.lowercase()}", 2f, s.copy(page = Page.SETUPS, setup = p, original = cfg))
+    shot(out, "setup-on", 2f, s.copy(page = Page.SETUPS, config = Setup.SHOOTER.on(cfg), before = cfg, original = cfg))
     shot(out, "4-back-silver", 2.5f, s.copy(layer = Layer.BACK))
 }

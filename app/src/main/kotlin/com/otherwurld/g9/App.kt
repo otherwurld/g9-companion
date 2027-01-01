@@ -14,6 +14,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 
 class App : Application() {
@@ -44,6 +45,7 @@ class Hub(private val app: Context) : PadActions {
     init {
         prefs.getString(SHORTCUTS, null)?.let { s -> state.update { it.copy(shortcuts = ShortcutText.read(s)) } }
         Finish.entries.firstOrNull { it.name == prefs.getString(FINISH, null) }?.let { f -> state.update { it.copy(finish = f) } }
+        if (!prefs.contains(USED)) state.update { it.copy(page = Page.SETUPS) }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(ALLOWED)
         }
@@ -95,14 +97,16 @@ class Hub(private val app: Context) : PadActions {
     private fun read() {
         stored = (client ?: return).readAll().config
         keepFirstBackup(stored)
+        val original = try { ProfileText.read(firstBackup.readText(), stored) } catch (_: IllegalArgumentException) { null } catch (_: IOException) { null }
         prefs.edit().putBoolean(SWAPPED, stored.swapFaceButtons).apply()
-        state.update { it.copy(link = Link.READY, config = stored, message = null) }
+        state.update { it.copy(link = Link.READY, config = stored, original = original, before = null, message = null) }
     }
+
+    private val firstBackup = File(app.filesDir, "before-g9-companion.g9profile")
 
     /** What was on the controller before this app ever changed it. */
     private fun keepFirstBackup(c: G9Config) {
-        val f = File(app.filesDir, "before-g9-companion.g9profile")
-        if (!f.exists()) f.writeText(ProfileText.write(c))
+        if (!firstBackup.exists()) firstBackup.writeText(ProfileText.write(c))
     }
 
     private fun failed(e: Exception, l: Link) = state.update { it.copy(link = l, message = e.message) }
@@ -124,8 +128,17 @@ class Hub(private val app: Context) : PadActions {
     }
 
     override fun open(p: Page) = state.update { it.copy(page = p, layer = Layer.FRONT, selected = if (p == Page.TUNE) Ctl.LS else null) }
-    override fun tune(edit: (G9Config) -> G9Config) = change(edit)
-    override fun select(c: Ctl?) = state.update { if (it.page == Page.TUNE && c !in tunable) it else it.copy(selected = c) }
+    override fun tune(edit: (G9Config) -> G9Config) { state.update { it.copy(before = null) }; change(edit) }
+    override fun pick(p: Setup) = state.update { it.copy(setup = p) }
+    override fun use(p: Setup) { prefs.edit().putBoolean(USED, true).apply(); replace(p::on) }
+    override fun undo() { val b = state.value.before ?: return; state.update { it.copy(before = null) }; change { b } }
+    override fun restore() { val o = state.value.original ?: return; replace { o } }
+    private fun replace(edit: (G9Config) -> G9Config) {
+        if (state.value.link != Link.READY) return
+        state.update { it.copy(before = it.config) }
+        change(edit)
+    }
+    override fun select(c: Ctl?) = state.update { if (it.page == Page.SETUPS || it.page == Page.TUNE && c !in tunable) it else it.copy(selected = c) }
     override fun show(l: Layer) = state.update { it.copy(layer = l, selected = it.selected?.takeIf { c -> l.shows(c) && (l != Layer.VIEW || c.canBeShortcut) }) }
     override fun setFinish(f: Finish) {
         state.update { it.copy(finish = f) }
@@ -135,10 +148,10 @@ class Hub(private val app: Context) : PadActions {
     private var peekedFrom: Layer? = null
     fun peek(down: Boolean) {
         val s = state.value
-        if (down && peekedFrom == null && s.layer != Layer.VIEW && s.selected == null) { peekedFrom = s.layer; show(Layer.VIEW) }
+        if (down && peekedFrom == null && s.page == Page.BUTTONS && s.layer != Layer.VIEW && s.selected == null) { peekedFrom = s.layer; show(Layer.VIEW) }
         else if (!down) { peekedFrom?.let { if (s.selected == null) show(it) }; peekedFrom = null }
     }
-    override fun setBack(c: Ctl, a: BackAction) { c.back?.let { b -> change { it.copy(back = it.back + (b to a)) } } }
+    override fun setBack(c: Ctl, a: BackAction) { c.back?.let { b -> tune { it.copy(back = it.back + (b to a)) } } }
 
     override fun setShortcut(c: Ctl, a: TabletAction?) {
         state.update { it.copy(shortcuts = if (a == null) it.shortcuts - c else it.shortcuts + (c to a)) }
@@ -159,5 +172,6 @@ class Hub(private val app: Context) : PadActions {
         const val SHORTCUTS = "shortcuts"
         const val SWAPPED = "swapped"
         const val FINISH = "finish"
+        const val USED = "setupUsed"
     }
 }

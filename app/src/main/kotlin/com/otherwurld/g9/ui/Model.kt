@@ -57,7 +57,7 @@ enum class Layer(val label: String) { FRONT("Front"), BACK("Back"), VIEW("View +
 
 enum class Finish(val label: String) { DARK_SILVER("Dark silver"), SILVER("Silver"), BLACK("Black") }
 
-enum class Page(val label: String) { BUTTONS("Buttons"), TUNE("Sticks and triggers") }
+enum class Page(val label: String) { SETUPS("Setups"), BUTTONS("Buttons"), TUNE("Sticks and triggers") }
 
 /** What the sticks and triggers page can adjust, in the order of its switch. */
 val tunable = listOf(Ctl.LT, Ctl.LS, Ctl.DPAD, Ctl.RS, Ctl.RT)
@@ -72,6 +72,12 @@ data class UiState(
     val finish: Finish = Finish.DARK_SILVER,
     val shortcuts: Map<Ctl, TabletAction> = defaultShortcuts,
     val shortcutsOn: Boolean = false,
+    /** The setup being looked at, which isn't on the controller until it is used. */
+    val setup: Setup = Setup.SHOOTER,
+    /** What a setup replaced, for Undo. */
+    val before: G9Config? = null,
+    /** What the controller held before this app first changed it. */
+    val original: G9Config? = null,
     val message: String? = null,
     val busy: Boolean = false,
 )

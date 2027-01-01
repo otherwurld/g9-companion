@@ -55,6 +55,10 @@ import kotlinx.coroutines.flow.collectLatest
 
 interface PadActions {
     fun open(p: Page)
+    fun pick(p: Setup)
+    fun use(p: Setup)
+    fun undo()
+    fun restore()
     /** Changes settings on the controller. */
     fun tune(edit: (G9Config) -> G9Config)
     fun select(c: Ctl?)
@@ -136,7 +140,12 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
         Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 20.dp)) {
             Crossfade(s.page, Modifier.align(Alignment.Center), tween(180)) { page ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (page == Page.TUNE) Switch(tunable, s.selected, { if (it == Ctl.DPAD) it.cap else it.full }, act::select)
+                    if (page == Page.SETUPS) {
+                        val can = s.link == Link.READY && !s.busy && s.original != null && s.original != s.config
+                        Box(Modifier.height(52.dp).clip(CircleShape).background(Ink.panel).clickable(can, role = Role.Button) { act.restore() }.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                            T("Put back my original settings", Type.label, color = if (can) Ink.text else Ink.faint, lines = 1)
+                        }
+                    } else if (page == Page.TUNE) Switch(tunable, s.selected, { if (it == Ctl.DPAD) it.cap else it.full }, act::select)
                     else Switch(Layer.entries, s.layer, { it.label }, act::show)
                 }
             }
@@ -156,6 +165,8 @@ private fun Side(
     val page by rememberUpdatedState(s.page)
     // While this side fades out it keeps its own labels.
     val layer = if (back) Layer.BACK else if (s.layer == Layer.BACK) Layer.FRONT else s.layer
+    // Looking at a setup already shows its lights.
+    val cfg = if (s.page == Page.SETUPS) s.setup.on(s.config) else s.config
     val skin = remember(s.finish) { skinOf(s.finish) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val d = LocalDensity.current
@@ -223,15 +234,17 @@ private fun Side(
                             drawPath(b, lerp(Ink.faint.copy(alpha = 0.7f), Ink.hot, k), style = style)
                         }
                         if (!back) {
-                            drawControls(grips.first, skin, s.config, live, measurer, capFont, lit)
-                            drawControls(grips.second, skin, s.config, live, measurer, capFont, lit)
+                            drawControls(grips.first, skin, cfg, live, measurer, capFont, lit)
+                            drawControls(grips.second, skin, cfg, live, measurer, capFont, lit)
                         }
                     }
                 },
         )
 
         Crossfade(s.page, animationSpec = tween(180)) { on ->
-        if (on == Page.TUNE) TunePanel(s, live, act, measurer, capFont, Modifier.offset(y = with(d) { screen.top.toDp() }).padding(horizontal = edge + gripW + 32.dp).fillMaxWidth().height(with(d) { screen.height.toDp() }))
+        val inside = Modifier.offset(y = with(d) { screen.top.toDp() }).padding(horizontal = edge + gripW + 32.dp).fillMaxWidth().height(with(d) { screen.height.toDp() })
+        if (on == Page.TUNE) TunePanel(s, live, act, measurer, capFont, inside)
+        else if (on == Page.SETUPS) SetupPanel(s, act, inside)
         else Box(Modifier.fillMaxSize()) {
         placed.forEach { (c, y) ->
             key(c) {
