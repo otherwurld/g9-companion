@@ -72,7 +72,7 @@ enum class Setup(
 
     fun lines(s: UiState): List<Pair<String, String>> {
         if (this == DEFAULT) {
-            fun does(g: Gesture) = s.gestures[g]?.label ?: "Nothing"
+            fun does(g: Gesture) = s.does(g) ?: "Nothing"
             return listOf(
                 "L5 tap" to does(Gesture.TAP), "R5" to "Select", "L5 twice" to does(Gesture.DOUBLE), "R4" to "Back",
                 "L5 hold" to does(Gesture.HOLD), "L4" to "Hold for shortcuts",

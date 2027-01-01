@@ -25,14 +25,14 @@ fun G9Config.tabletButtons(): List<Ctl> = Ctl.entries.filter { c -> c.back?.let 
 class GestureLogic(
     private val actionFor: (Gesture) -> TabletAction?,
     private val later: (Long, () -> Unit) -> (() -> Unit),
-    private val run: (TabletAction) -> Unit,
+    private val run: (Gesture, TabletAction) -> Unit,
 ) {
     private var down = false
     private var used = false
     private var cancel: (() -> Unit)? = null
     private var tapWaiting = false
 
-    private fun fire(g: Gesture) { actionFor(g)?.let(run) }
+    private fun fire(g: Gesture) { actionFor(g)?.let { run(g, it) } }
     private fun stop() { cancel?.invoke(); cancel = null }
 
     fun key(pressed: Boolean) {

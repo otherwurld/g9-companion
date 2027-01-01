@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,8 +66,10 @@ interface PadActions {
     fun show(l: Layer)
     fun setFinish(f: Finish)
     fun setBack(c: Ctl, a: BackAction)
-    fun setShortcut(c: Ctl, a: TabletAction?)
-    fun setGesture(g: Gesture, a: TabletAction?)
+    /** [app] is what [TabletAction.OPEN_APP] opens. */
+    fun setShortcut(c: Ctl, a: TabletAction?, app: AppEntry? = null)
+    fun setGesture(g: Gesture, a: TabletAction?, app: AppEntry? = null)
+    fun listApps()
     /** Shows or hides the steps for turning shortcuts on. */
     fun guide(show: Boolean)
     fun openAccessibility()
@@ -83,7 +86,7 @@ fun T(s: String, style: TextStyle, modifier: Modifier = Modifier, color: Color =
 
 /** What the label beside a control says. Null means it gets no label. */
 fun describe(c: Ctl, s: UiState): String? {
-    if (s.layer == Layer.VIEW) return if (c == Ctl.VIEW) "Hold" else s.shortcuts[c]?.label
+    if (s.layer == Layer.VIEW) return if (c == Ctl.VIEW) "Hold" else s.does(c)
     val b = c.back
     if (b != null) return when (val a = s.config.backAction(b)) {
         BackAction.None -> "Not set"
@@ -475,11 +478,7 @@ private fun TabletPanel(c: Ctl, s: UiState, act: PadActions) {
         if (g != null) {
             T("${g.label} ${c.cap}", Type.title, align = TextAlign.Center)
             Spacer(Modifier.height(4.dp))
-            (TabletAction.entries.map { it to it.label } + (null to "Nothing")).chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { (a, label) -> Key(label, s.gestures[g] == a, true) { act.setGesture(g, a); editing = null } }
-                }
-            }
+            ActionPicker(s.gestures[g], s.apps[g.name], s, act) { a, app -> act.setGesture(g, a, app); editing = null }
             return@Column
         }
         PanelTitle(c, if (s.shortcutsOn) "Your tablet button. Games never see it." else "Turn on shortcuts in Accessibility to use it as your tablet button.")
@@ -488,7 +487,7 @@ private fun TabletPanel(c: Ctl, s: UiState, act: PadActions) {
             Row(
                 Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp)).background(Ink.raised).clickable(role = Role.Button) { editing = e }.padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-            ) { T(e.label, Type.label, Modifier.weight(1f)); T(s.gestures[e]?.label ?: "Nothing", Type.label, color = Ink.hot, lines = 1) }
+            ) { T(e.label, Type.label, Modifier.weight(1f)); T(s.does(e) ?: "Nothing", Type.label, color = Ink.hot, lines = 1) }
         }
         Spacer(Modifier.height(4.dp))
         if (!s.shortcutsOn) {
@@ -510,11 +509,7 @@ private fun ShortcutPanel(c: Ctl, s: UiState, act: PadActions) {
         }
         PanelTitle(c, "Choose what View + ${c.cap} does")
         Spacer(Modifier.height(4.dp))
-        (TabletAction.entries.map { it to it.label } + (null to "Nothing")).chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { (a, label) -> Key(label, s.shortcuts[c] == a, true) { act.setShortcut(c, a) } }
-            }
-        }
+        key(c) { ActionPicker(s.shortcuts[c], s.apps[c.name], s, act) { a, app -> act.setShortcut(c, a, app) } }
     }
 }
 
@@ -549,4 +544,31 @@ private fun FixedPanel(c: Ctl, s: UiState, act: PadActions) {
             }
         }
     }
+}
+
+/** Everything a shortcut can do. "Open an app" then shows the apps on the tablet. */
+@Composable
+private fun ActionPicker(now: TabletAction?, app: AppEntry?, s: UiState, act: PadActions, pick: (TabletAction?, AppEntry?) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    if (!choosing) {
+        (TabletAction.entries.map { it to if (it == TabletAction.OPEN_APP && now == it && app != null) app.label else it.label } + (null to "Nothing")).chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { (a, label) -> Key(label, now == a, true) { if (a == TabletAction.OPEN_APP) { act.listApps(); choosing = true } else pick(a, null) } }
+            }
+        }
+        return
+    }
+    if (s.installed.isEmpty()) T("Finding your apps", Type.body)
+    s.installed.forEach { a ->
+        val on = now == TabletAction.OPEN_APP && app?.id == a.id
+        Row(
+            Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(14.dp)).background(if (on) Ink.hot else Ink.raised)
+                .clickable(role = Role.Button) { choosing = false; pick(TabletAction.OPEN_APP, a) }.padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (a.icon != null) Image(a.icon, null, Modifier.size(36.dp))
+            T(a.label, Type.label, Modifier.weight(1f), color = if (on) Ink.onHot else Ink.text, lines = 1)
+        }
+    }
+    Row(Modifier.fillMaxWidth()) { Key("Back", false, true) { choosing = false } }
 }

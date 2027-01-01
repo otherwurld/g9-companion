@@ -9,7 +9,7 @@ class TabletButtonTest {
     private var due: Pair<Long, () -> Unit>? = null
     private val ran = mutableListOf<TabletAction>()
     private var actions = defaultGestures
-    private val logic = GestureLogic({ actions[it] }, { ms, f -> due = now + ms to f; { due = null } }, { ran += it })
+    private val logic = GestureLogic({ actions[it] }, { ms, f -> due = now + ms to f; { due = null } }, { _, a -> ran += a })
 
     private fun pass(ms: Long) { now += ms; due?.let { (at, f) -> if (now >= at) { due = null; f() } } }
     private fun press(ms: Long) { logic.key(true); pass(ms); logic.key(true); logic.key(false) }

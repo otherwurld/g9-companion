@@ -7,11 +7,18 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
-    <!-- To know which app is the home screen. -->
+    <!-- To change the brightness. Android asks for it only if a brightness shortcut is used. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+
+    <!-- To know which app is the home screen, and to list the apps a shortcut can open. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
 

@@ -80,3 +80,21 @@ class GuideTest {
         assertNull(guideTest(emptyMap()))
     }
 }
+
+class ActionTest {
+    @Test fun saysWhichAppItOpens() {
+        val s = UiState(shortcuts = mapOf(Ctl.RS to TabletAction.OPEN_APP, Ctl.LS to TabletAction.OPEN_APP, Ctl.A to TabletAction.BACK), apps = mapOf("RS" to AppEntry("x", "Artemis")))
+        assertEquals("Artemis", s.does(Ctl.RS))
+        assertEquals("Open an app", s.does(Ctl.LS))
+        assertEquals("Back", s.does(Ctl.A))
+        assertNull(s.does(Ctl.X))
+    }
+
+    @Test fun brightnessReachesBothEndsAndAlwaysMoves() {
+        var b = 255
+        repeat(10) { val n = stepBrightness(b, false); assertTrue(n < b); b = n }
+        assertEquals(1, b); assertEquals(1, stepBrightness(b, false))
+        repeat(10) { val n = stepBrightness(b, true); assertTrue(n > b); b = n }
+        assertEquals(255, b); assertEquals(255, stepBrightness(b, true))
+    }
+}

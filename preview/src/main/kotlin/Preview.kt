@@ -30,8 +30,9 @@ private object NoActions : PadActions {
     override fun show(l: Layer) {}
     override fun setFinish(f: Finish) {}
     override fun setBack(c: Ctl, a: BackAction) {}
-    override fun setShortcut(c: Ctl, a: TabletAction?) {}
-    override fun setGesture(g: Gesture, a: TabletAction?) {}
+    override fun setShortcut(c: Ctl, a: TabletAction?, app: AppEntry?) {}
+    override fun setGesture(g: Gesture, a: TabletAction?, app: AppEntry?) {}
+    override fun listApps() {}
     override fun guide(show: Boolean) {}
     override fun openAccessibility() {}
     override fun openAppInfo() {}
@@ -118,7 +119,8 @@ fun main(args: Array<String>) {
     }
     if (args.getOrNull(1) == "view") {
         val v = s.copy(layer = Layer.VIEW, shortcutsOn = true)
-        shot(out, "view-all", 1.5f, v); shot(out, "view-pick", 1.5f, v.copy(selected = Ctl.X))
+        val a = v.copy(shortcuts = defaultShortcuts + (Ctl.RS to TabletAction.OPEN_APP) + (Ctl.LS to TabletAction.BRIGHTER), apps = mapOf("RS" to AppEntry("x", "Artemis")))
+        shot(out, "view-all", 1.5f, a); shot(out, "view-pick", 1.5f, a.copy(selected = Ctl.RS))
         return
     }
     if (args.getOrNull(1) == "update") {

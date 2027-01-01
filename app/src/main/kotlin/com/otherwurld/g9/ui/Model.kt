@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import com.otherwurld.g9.protocol.BackButton
 import com.otherwurld.g9.protocol.G9Config
 
@@ -25,10 +26,14 @@ enum class Ctl(val cap: String, val full: String, val left: Boolean, val back: B
 /** What a shortcut can do on the tablet. */
 enum class TabletAction(val label: String) {
     RECENTS("Recent apps"), NOTIFICATIONS("Notifications"), QUICK_SETTINGS("Quick settings"),
-    HOME("Home screen"), BACK("Back"), CLOSE_APP("Close app"), LAST_APP("Last app"),
+    HOME("Home screen"), BACK("Back"), CLOSE_APP("Close app"), LAST_APP("Last app"), OPEN_APP("Open an app"),
     SCREENSHOT("Screenshot"), PLAY_PAUSE("Play or pause"), MUTE("Mute"),
-    VOLUME_UP("Volume up"), VOLUME_DOWN("Volume down"), LOCK("Lock screen"), POWER("Power menu"),
+    VOLUME_UP("Volume up"), VOLUME_DOWN("Volume down"),
+    BRIGHTER("Brighter"), DIMMER("Dimmer"), LOCK("Lock screen"), POWER("Power menu"),
 }
+
+/** An app a shortcut can open. */
+data class AppEntry(val id: String, val label: String, val icon: ImageBitmap? = null)
 
 val defaultShortcuts = mapOf(
     Ctl.LB to TabletAction.RECENTS, Ctl.RB to TabletAction.QUICK_SETTINGS,
@@ -75,6 +80,10 @@ data class UiState(
     val shortcuts: Map<Ctl, TabletAction> = defaultShortcuts,
     /** What the tablet button does, if a back button is one. */
     val gestures: Map<Gesture, TabletAction> = defaultGestures,
+    /** Which app each "Open an app" opens, by the name of its button or gesture. */
+    val apps: Map<String, AppEntry> = emptyMap(),
+    /** The apps on the tablet, once the list has been asked for. */
+    val installed: List<AppEntry> = emptyList(),
     val shortcutsOn: Boolean = false,
     /** The switch is on in Android's settings. Android can still have stopped the service. */
     val shortcutsAllowed: Boolean = false,
@@ -96,3 +105,16 @@ data class UiState(
     val message: String? = null,
     val busy: Boolean = false,
 )
+
+private fun UiState.says(a: TabletAction?, key: String) = if (a == TabletAction.OPEN_APP) apps[key]?.label ?: a.label else a?.label
+/** What a shortcut does, in words. Null means nothing. */
+fun UiState.does(c: Ctl): String? = says(shortcuts[c], c.name)
+fun UiState.does(g: Gesture): String? = says(gestures[g], g.name)
+
+/** One step of brightness, 1 to 255. Eyes notice small changes more when it is dark, so dark steps are smaller. */
+fun stepBrightness(now: Int, up: Boolean): Int {
+    val at = if (now <= 1) 0 else Math.round(Math.sqrt(now.coerceAtMost(255) / 255.0) * 10).toInt() // 1 is the darkest there is
+    val step = at + if (up) 1 else -1
+    val f = step.coerceIn(0, 10) / 10.0
+    return Math.round(f * f * 255).toInt().coerceAtLeast(1)
+}

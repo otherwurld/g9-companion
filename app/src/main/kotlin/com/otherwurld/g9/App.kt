@@ -7,12 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbManager
+import android.provider.Settings
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.otherwurld.g9.protocol.*
 import com.otherwurld.g9.ui.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -47,6 +51,10 @@ class Hub(private val app: Context) : PadActions {
         scope.launch { updater.state.collect { u -> state.update { it.copy(update = u) } } }
         prefs.getString(SHORTCUTS, null)?.let { s -> state.update { it.copy(shortcuts = ShortcutText.read(s)) } }
         prefs.getString(GESTURES, null)?.let { s -> state.update { it.copy(gestures = GestureText.read(s)) } }
+        prefs.getString(APPS, null)?.let { s ->
+            val all = JSONObject(s)
+            state.update { st -> st.copy(apps = all.keys().asSequence().associateWith { k -> all.getJSONObject(k).let { AppEntry(it.getString("id"), it.getString("label")) } }) }
+        }
         Finish.entries.firstOrNull { it.name == prefs.getString(FINISH, null) }?.let { f -> state.update { it.copy(finish = f) } }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(ALLOWED)
@@ -177,14 +185,40 @@ class Hub(private val app: Context) : PadActions {
     }
     override fun setBack(c: Ctl, a: BackAction) { c.back?.let { b -> tune { it.copy(back = it.back + (b to a)) } } }
 
-    override fun setShortcut(c: Ctl, a: TabletAction?) {
+    override fun setShortcut(c: Ctl, a: TabletAction?, app: AppEntry?) {
         state.update { it.copy(shortcuts = if (a == null) it.shortcuts - c else it.shortcuts + (c to a)) }
         prefs.edit().putString(SHORTCUTS, ShortcutText.write(state.value.shortcuts)).apply()
+        picked(c.name, a, app)
     }
 
-    override fun setGesture(g: Gesture, a: TabletAction?) {
+    override fun setGesture(g: Gesture, a: TabletAction?, app: AppEntry?) {
         state.update { it.copy(gestures = if (a == null) it.gestures - g else it.gestures + (g to a)) }
         prefs.edit().putString(GESTURES, GestureText.write(state.value.gestures)).apply()
+        picked(g.name, a, app)
+    }
+
+    private fun picked(key: String, a: TabletAction?, entry: AppEntry?) {
+        state.update { it.copy(apps = if (entry == null) it.apps - key else it.apps + (key to entry.copy(icon = null))) }
+        val all = JSONObject()
+        state.value.apps.forEach { (k, v) -> all.put(k, JSONObject().put("id", v.id).put("label", v.label)) }
+        prefs.edit().putString(APPS, all.toString()).apply()
+        if ((a == TabletAction.BRIGHTER || a == TabletAction.DIMMER) && !Settings.System.canWrite(app)) allowBrightness()
+    }
+
+    /** Android's own page for letting this app change the brightness. */
+    fun allowBrightness() = app.startActivity(
+        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.fromParts("package", app.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
+    override fun listApps() {
+        scope.launch(Dispatchers.IO) {
+            val pm = app.packageManager
+            val list = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .distinctBy { it.activityInfo.packageName }.filter { it.activityInfo.packageName != app.packageName }
+                .map { AppEntry(it.activityInfo.packageName, it.loadLabel(pm).toString(), it.loadIcon(pm).toBitmap(96, 96).asImageBitmap()) }
+                .sortedBy { it.label.lowercase() }
+            state.update { it.copy(installed = list) }
+        }
     }
 
     private fun allowed(): Boolean {
@@ -221,6 +255,7 @@ class Hub(private val app: Context) : PadActions {
         const val GESTURES = "gestures"
         const val TABLET = "tabletButtons"
         const val USED = "setupUsed"
+        const val APPS = "apps"
         const val GUIDED = "guided"
     }
 }

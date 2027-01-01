@@ -10,6 +10,7 @@ import android.hardware.usb.UsbManager
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -18,6 +19,7 @@ import com.otherwurld.g9.ui.Ctl
 import com.otherwurld.g9.ui.GestureLogic
 import com.otherwurld.g9.ui.ShortcutLogic
 import com.otherwurld.g9.ui.TabletAction
+import com.otherwurld.g9.ui.stepBrightness
 import kotlinx.coroutines.flow.update
 
 fun ctlOf(keyCode: Int): Ctl? = when (keyCode) {
@@ -42,7 +44,7 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
     private val hub get() = (application as App).hub
     private val logic = ShortcutLogic({ front != null && front == launcher }) { hub.state.value.shortcuts[it] }
     private val timer = Handler(Looper.getMainLooper())
-    private val gestures = GestureLogic({ hub.state.value.gestures[it] }, { ms, f -> Runnable(f).let { timer.postDelayed(it, ms); { timer.removeCallbacks(it) } } }, ::run)
+    private val gestures = GestureLogic({ hub.state.value.gestures[it] }, { ms, f -> Runnable(f).let { timer.postDelayed(it, ms); { timer.removeCallbacks(it) } } }, { g, a -> run(a, g.name) })
     private var tabletDown = false
     /** The app last brought to the front. The notification shade and its like don't count. */
     private var front: String? = null
@@ -73,8 +75,9 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
             gestures.key(down)
             return true
         }
-        val r = logic.key(hub.place(c), down)
-        r.run?.let(::run)
+        val at = hub.place(c)
+        val r = logic.key(at, down)
+        r.run?.let { run(it, at.name) }
         return r.swallow
     }
 
@@ -85,7 +88,8 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
         return modeOf(d.vendorId, d.productId, d.name, maker) != null
     }
 
-    private fun run(a: TabletAction) {
+    /** [key] is the button or gesture, which is how the app it opens is found. */
+    private fun run(a: TabletAction, key: String) {
         fun volume(way: Int): Boolean {
             getSystemService(AudioManager::class.java).adjustSuggestedStreamVolume(way, AudioManager.STREAM_MUSIC, AudioManager.FLAG_SHOW_UI)
             return true
@@ -102,6 +106,10 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
             TabletAction.CLOSE_APP -> closeApp()
             // Asking for recent apps while they are showing opens the app before this one.
             TabletAction.LAST_APP -> performGlobalAction(GLOBAL_ACTION_RECENTS).also { if (it) timer.postDelayed({ performGlobalAction(GLOBAL_ACTION_RECENTS) }, 350) }
+            TabletAction.OPEN_APP -> hub.state.value.apps[key]?.let { packageManager.getLaunchIntentForPackage(it.id) }
+                ?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } ?: false
+            TabletAction.BRIGHTER -> brightness(true)
+            TabletAction.DIMMER -> brightness(false)
             TabletAction.PLAY_PAUSE -> {
                 val audio = getSystemService(AudioManager::class.java)
                 for (way in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) audio.dispatchMediaKeyEvent(KeyEvent(way, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
@@ -134,6 +142,12 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
         }, 700)
         return true
     }
+    private fun brightness(up: Boolean): Boolean {
+        if (!Settings.System.canWrite(this)) { hub.allowBrightness(); return false }
+        val now = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        return Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, stepBrightness(now, up))
+    }
+
     private var closing = false
     private fun failed() { closing = false; hub.state.update { it.copy(lastShortcut = TabletAction.CLOSE_APP to false) } }
 
