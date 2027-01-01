@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">G9 Companion</string>
+    <string name="service_name">G9 Companion shortcuts</string>
+    <string name="service_about">Lets you hold View on the G9 and press a button to open recent apps, notifications, quick settings and more. It only looks at the G9\'s buttons. It can\'t read the screen, and it stores and sends nothing.</string>
+</resources>

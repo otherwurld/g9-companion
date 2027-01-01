@@ -1,0 +1,87 @@
+package com.otherwurld.g9
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.hardware.input.InputManager
+import android.hardware.usb.UsbManager
+import android.media.AudioManager
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityEvent
+import com.otherwurld.g9.ui.Ctl
+import com.otherwurld.g9.ui.ShortcutLogic
+import com.otherwurld.g9.ui.TabletAction
+import kotlinx.coroutines.flow.update
+
+fun ctlOf(keyCode: Int): Ctl? = when (keyCode) {
+    KeyEvent.KEYCODE_BUTTON_A -> Ctl.A
+    KeyEvent.KEYCODE_BUTTON_B -> Ctl.B
+    KeyEvent.KEYCODE_BUTTON_X -> Ctl.X
+    KeyEvent.KEYCODE_BUTTON_Y -> Ctl.Y
+    KeyEvent.KEYCODE_BUTTON_L1 -> Ctl.LB
+    KeyEvent.KEYCODE_BUTTON_R1 -> Ctl.RB
+    KeyEvent.KEYCODE_BUTTON_L2 -> Ctl.LT
+    KeyEvent.KEYCODE_BUTTON_R2 -> Ctl.RT
+    KeyEvent.KEYCODE_BUTTON_THUMBL -> Ctl.LS
+    KeyEvent.KEYCODE_BUTTON_THUMBR -> Ctl.RS
+    KeyEvent.KEYCODE_BUTTON_SELECT -> Ctl.VIEW
+    KeyEvent.KEYCODE_BUTTON_START -> Ctl.MENU
+    KeyEvent.KEYCODE_BUTTON_MODE -> Ctl.HOME
+    else -> null
+}
+
+/** Turns View + button into Android actions. Only looks at the G9; every other key passes untouched. */
+class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener {
+    private val hub get() = (application as App).hub
+    private val logic = ShortcutLogic { hub.state.value.shortcuts[it] }
+    private val known = HashMap<Int, Boolean>()
+
+    override fun onServiceConnected() {
+        getSystemService(InputManager::class.java).registerInputDeviceListener(this, null)
+        hub.state.update { it.copy(shortcutsOn = true) }
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        getSystemService(InputManager::class.java).unregisterInputDeviceListener(this)
+        hub.state.update { it.copy(shortcutsOn = false) }
+        return super.onUnbind(intent)
+    }
+
+    override fun onKeyEvent(e: KeyEvent): Boolean {
+        val c = ctlOf(e.keyCode) ?: return false
+        if (!known.getOrPut(e.deviceId) { isG9(e.device) }) return false
+        val r = logic.key(hub.place(c), e.action == KeyEvent.ACTION_DOWN)
+        r.run?.let(::run)
+        return r.swallow
+    }
+
+    private fun isG9(d: InputDevice?): Boolean {
+        d ?: return false
+        // In Xbox mode only the USB maker's name tells a G9 from any other Xbox 360 pad.
+        val maker = if (d.vendorId != 0x045E) null else getSystemService(UsbManager::class.java).deviceList.values
+            .firstOrNull { it.padMode() == PadMode.XBOX }?.manufacturerName
+        return modeOf(d.vendorId, d.productId, d.name, maker) != null
+    }
+
+    private fun run(a: TabletAction) {
+        fun volume(way: Int) = getSystemService(AudioManager::class.java).adjustSuggestedStreamVolume(way, AudioManager.STREAM_MUSIC, AudioManager.FLAG_SHOW_UI)
+        when (a) {
+            TabletAction.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            TabletAction.NOTIFICATIONS -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            TabletAction.QUICK_SETTINGS -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+            TabletAction.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+            TabletAction.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+            TabletAction.SCREENSHOT -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+            TabletAction.LOCK -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            TabletAction.VOLUME_UP -> volume(AudioManager.ADJUST_RAISE)
+            TabletAction.VOLUME_DOWN -> volume(AudioManager.ADJUST_LOWER)
+        }
+    }
+
+    private fun forget(id: Int) { known.remove(id); logic.reset() }
+    override fun onInputDeviceAdded(id: Int) = forget(id)
+    override fun onInputDeviceRemoved(id: Int) = forget(id)
+    override fun onInputDeviceChanged(id: Int) = forget(id)
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) = Unit
+    override fun onInterrupt() = Unit
+}

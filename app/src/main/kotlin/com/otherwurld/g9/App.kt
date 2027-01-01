@@ -1,0 +1,148 @@
+package com.otherwurld.g9
+
+import android.app.Application
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbManager
+import androidx.core.content.ContextCompat
+import com.otherwurld.g9.protocol.*
+import com.otherwurld.g9.ui.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import java.io.File
+import java.util.concurrent.Executors
+
+class App : Application() {
+    lateinit var hub: Hub
+    override fun onCreate() { super.onCreate(); hub = Hub(this) }
+}
+
+/** Holds the connection to the controller and everything the screens show. */
+class Hub(private val app: Context) : PadActions {
+    val state = MutableStateFlow(UiState())
+    val live = LivePad()
+
+    private val usb = app.getSystemService(UsbManager::class.java)
+    private val prefs = app.getSharedPreferences("g9", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** The controller is only ever talked to from this one thread. */
+    private val wire = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+
+    // Touched only on [wire].
+    private var transport: UsbTransport? = null
+    private var client: G9Client? = null
+    private var stored = G9Config()
+
+    private var openDevice: String? = null
+    /** Permission is asked for once per connection; after a "no", only when tapped. */
+    private var asked: String? = null
+
+    init {
+        prefs.getString(SHORTCUTS, null)?.let { s -> state.update { it.copy(shortcuts = ShortcutText.read(s)) } }
+        val filter = IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(ALLOWED)
+        }
+        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { refresh() }
+        }, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    var visible = false
+        set(v) { field = v; if (v) { asked = null; refresh() } }
+
+    override fun connect() { asked = null; openDevice = null; refresh() }
+
+    fun refresh() {
+        val (dev, mode) = usb.deviceList.values.firstNotNullOfOrNull { d -> d.padMode()?.let { d to it } } ?: (null to null)
+        if (dev == null || dev.deviceName != openDevice) {
+            openDevice = null
+            scope.launch(wire) { transport?.close(); transport = null; client = null }
+        }
+        when {
+            dev == null -> { asked = null; live.down.clear(); link(Link.NONE) }
+            mode == PadMode.XBOX -> link(Link.XBOX)
+            mode == PadMode.DS5 -> link(Link.DS5)
+            openDevice != null -> Unit
+            !usb.hasPermission(dev) -> {
+                link(Link.NEEDS_PERMISSION)
+                if (visible && asked != dev.deviceName) {
+                    asked = dev.deviceName
+                    usb.requestPermission(dev, PendingIntent.getBroadcast(app, 0, Intent(ALLOWED).setPackage(app.packageName), PendingIntent.FLAG_MUTABLE))
+                }
+            }
+            visible -> {
+                openDevice = dev.deviceName
+                state.update { it.copy(link = Link.READING, name = g9Products[dev.productId] ?: "Legion G9", message = null) }
+                scope.launch(wire) {
+                    try {
+                        val t = UsbTransport.open(usb, dev) ?: throw G9Exception("Android couldn't open the controller")
+                        transport = t
+                        client = G9Client(t)
+                        read()
+                    } catch (e: G9Exception) { failed(e, Link.ERROR) }
+                }
+            }
+        }
+    }
+
+    private fun link(l: Link) = state.update { it.copy(link = l, message = null) }
+
+    private fun read() {
+        stored = (client ?: return).readAll().config
+        keepFirstBackup(stored)
+        prefs.edit().putBoolean(SWAPPED, stored.swapFaceButtons).apply()
+        state.update { it.copy(link = Link.READY, config = stored, message = null) }
+    }
+
+    /** What was on the controller before this app ever changed it. */
+    private fun keepFirstBackup(c: G9Config) {
+        val f = File(app.filesDir, "before-g9-companion.g9profile")
+        if (!f.exists()) f.writeText(ProfileText.write(c))
+    }
+
+    private fun failed(e: Exception, l: Link) = state.update { it.copy(link = l, message = e.message) }
+
+    /** Shows the change at once, writes it, and puts the real value back if the controller refused it. */
+    private fun change(edit: (G9Config) -> G9Config) {
+        if (state.value.link != Link.READY) return
+        state.update { it.copy(config = edit(it.config), message = null) }
+        scope.launch(wire) {
+            val c = client ?: return@launch
+            try {
+                stored = c.apply(stored, edit(stored))
+            } catch (e: G9Exception) {
+                try {
+                    read(); failed(e, Link.READY)
+                } catch (again: G9Exception) { if (client === c) failed(again, Link.ERROR) }
+            }
+        }
+    }
+
+    override fun select(c: Ctl?) = state.update { it.copy(selected = c) }
+    override fun showViewHeld(on: Boolean) = state.update { it.copy(viewHeld = on, selected = it.selected.takeIf { c -> !on || c?.canBeShortcut == true }) }
+    override fun setBack(c: Ctl, a: BackAction) { c.back?.let { b -> change { it.copy(back = it.back + (b to a)) } } }
+
+    override fun setShortcut(c: Ctl, a: TabletAction?) {
+        state.update { it.copy(shortcuts = if (a == null) it.shortcuts - c else it.shortcuts + (c to a)) }
+        prefs.edit().putString(SHORTCUTS, ShortcutText.write(state.value.shortcuts)).apply()
+    }
+
+    override fun turnOnShortcuts() = app.startActivity(
+        Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
+    /** The controller sends swapped letters when its layout is swapped; this gives the button's real place. */
+    fun place(c: Ctl) = if (!prefs.getBoolean(SWAPPED, false)) c else when (c) {
+        Ctl.A -> Ctl.B; Ctl.B -> Ctl.A; Ctl.X -> Ctl.Y; Ctl.Y -> Ctl.X; else -> c
+    }
+
+    private companion object {
+        const val ALLOWED = "com.otherwurld.g9.USB_ALLOWED"
+        const val SHORTCUTS = "shortcuts"
+        const val SWAPPED = "swapped"
+    }
+}

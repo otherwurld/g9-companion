@@ -1,0 +1,63 @@
+package com.otherwurld.g9.ui
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
+import com.otherwurld.g9.protocol.BackButton
+import com.otherwurld.g9.protocol.G9Config
+
+/** Every control on the G9, in the order its label appears beside the grip (top to bottom). */
+enum class Ctl(val cap: String, val full: String, val left: Boolean, val back: BackButton? = null) {
+    LT("LT", "Left trigger", true), LB("LB", "Left bumper", true), VIEW("View", "View", true),
+    LS("LS", "Left stick", true), DPAD("D-pad", "D-pad", true), M("M", "M", true),
+    L4("L4", "Upper left back button", true, BackButton.L4), L5("L5", "Lower left back button", true, BackButton.L5),
+    RT("RT", "Right trigger", false), RB("RB", "Right bumper", false), MENU("Menu", "Menu", false),
+    Y("Y", "Y", false), X("X", "X", false), B("B", "B", false), A("A", "A", false),
+    RS("RS", "Right stick", false), HOME("Home", "Home", false),
+    R4("R4", "Upper right back button", false, BackButton.R4), R5("R5", "Lower right back button", false, BackButton.R5);
+
+    /** Android can't see D-pad presses (they arrive as an axis) or M; View and Menu together change mode. */
+    val canBeShortcut get() = this in setOf(LB, RB, LS, RS, A, B, X, Y)
+}
+
+/** What a shortcut can do on the tablet. */
+enum class TabletAction(val label: String) {
+    RECENTS("Recent apps"), NOTIFICATIONS("Notifications"), QUICK_SETTINGS("Quick settings"),
+    HOME("Home screen"), BACK("Back"), SCREENSHOT("Screenshot"), LOCK("Lock screen"),
+    VOLUME_UP("Volume up"), VOLUME_DOWN("Volume down"),
+}
+
+val defaultShortcuts = mapOf(
+    Ctl.LB to TabletAction.RECENTS, Ctl.RB to TabletAction.QUICK_SETTINGS,
+    Ctl.Y to TabletAction.NOTIFICATIONS, Ctl.A to TabletAction.HOME, Ctl.B to TabletAction.BACK,
+)
+
+/** What is being pressed right now. Read only while drawing, so stick movement never recomposes. */
+@Stable
+class LivePad {
+    val down = mutableStateMapOf<Ctl, Boolean>()
+    var lx by mutableFloatStateOf(0f); var ly by mutableFloatStateOf(0f)
+    var rx by mutableFloatStateOf(0f); var ry by mutableFloatStateOf(0f)
+    var lt by mutableFloatStateOf(0f); var rt by mutableFloatStateOf(0f)
+    var dx by mutableFloatStateOf(0f); var dy by mutableFloatStateOf(0f)
+}
+
+enum class Link(val label: String) {
+    NONE("Controller not connected"), NEEDS_PERMISSION("Allow USB access"), READING("Reading the controller"),
+    READY("Connected"), XBOX("Xbox mode"), DS5("PS5 mode"), ERROR("Couldn't read the controller"),
+}
+
+data class UiState(
+    val link: Link = Link.NONE,
+    val name: String = "Legion G9",
+    val config: G9Config = G9Config(),
+    val selected: Ctl? = null,
+    /** Show what buttons do while View is held, instead of on their own. */
+    val viewHeld: Boolean = false,
+    val shortcuts: Map<Ctl, TabletAction> = defaultShortcuts,
+    val shortcutsOn: Boolean = false,
+    val message: String? = null,
+    val busy: Boolean = false,
+)
