@@ -54,13 +54,14 @@ class MainActivity : ComponentActivity() {
         if (has) WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
-        } else hub.live.down.clear() // a release sent to another window never arrives here
+        } else { hub.live.down.clear(); hub.peek(false) } // a release sent to another window never arrives here
     }
 
     // The controller's own input is shown on the drawing, so it must not also move focus around.
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val c = ctlOf(e.keyCode) ?: return super.dispatchKeyEvent(e)
         if (e.action == KeyEvent.ACTION_DOWN) hub.live.down[hub.place(c)] = true else hub.live.down.remove(hub.place(c))
+        if (c == Ctl.VIEW) hub.peek(e.action == KeyEvent.ACTION_DOWN)
         return true
     }
 

@@ -124,6 +124,12 @@ class Hub(private val app: Context) : PadActions {
 
     override fun select(c: Ctl?) = state.update { it.copy(selected = c) }
     override fun showViewHeld(on: Boolean) = state.update { it.copy(viewHeld = on, selected = it.selected.takeIf { c -> !on || c?.canBeShortcut == true }) }
+    /** Holding the real View button shows its shortcuts for as long as it is held. */
+    private var peeking = false
+    fun peek(down: Boolean) {
+        if (down && !peeking && !state.value.viewHeld && state.value.selected == null) { peeking = true; showViewHeld(true) }
+        else if (!down && peeking) { peeking = false; if (state.value.selected == null) showViewHeld(false) }
+    }
     override fun setBack(c: Ctl, a: BackAction) { c.back?.let { b -> change { it.copy(back = it.back + (b to a)) } } }
 
     override fun setShortcut(c: Ctl, a: TabletAction?) {

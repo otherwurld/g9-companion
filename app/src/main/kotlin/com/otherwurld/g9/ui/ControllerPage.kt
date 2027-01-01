@@ -76,8 +76,8 @@ fun describe(c: Ctl, s: UiState): String? {
         Ctl.LT -> if (s.config.quickLeft) "Quick trigger" else "Trigger"
         Ctl.RT -> if (s.config.quickRight) "Quick trigger" else "Trigger"
         Ctl.LB, Ctl.RB -> "Bumper"
-        Ctl.VIEW -> "Left menu button"
-        Ctl.MENU -> "Right menu button"
+        Ctl.VIEW -> "Select"
+        Ctl.MENU -> "Start"
         Ctl.LS -> if (s.config.swapStickDpad) "Acts as D-pad" else "Click for L3"
         Ctl.DPAD -> if (s.config.swapStickDpad) "Acts as left stick" else if (s.config.diagonalLock) "4 directions" else "8 directions"
         Ctl.RS -> "Click for R3"
@@ -282,7 +282,7 @@ private fun Overview(s: UiState, act: PadActions) {
             if (!s.shortcutsOn) {
                 Spacer(Modifier.height(4.dp))
                 Big("Turn on shortcuts", true) { act.turnOnShortcuts() }
-                T("Android asks for this once, in Accessibility.", Type.body, color = Ink.faint, align = TextAlign.Center)
+                T("Android asks once, in Accessibility. If it says the setting is restricted, open App info, tap the three dots and allow restricted settings.", Type.body, color = Ink.faint, align = TextAlign.Center)
             }
         } else {
             T("Press any button", Type.title, align = TextAlign.Center)
