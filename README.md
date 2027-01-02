@@ -67,12 +67,12 @@ Turn the controller's lights off at a time you choose and back on in the morning
 
 ### Features
 
-| Feature | Status in 0.1.18 |
+| Feature | Status in 0.1.19 |
 |---|---|
 | Recent apps and the pull-down menu from the controller | Working on a tablet |
 | The other shortcuts | Built, not all tried on a tablet yet |
 | Setups, back buttons, sticks, triggers and D-pad | Built, and tested against a simulated controller |
-| Updating from inside the app | Built |
+| Asking to update when the app opens, and updating from inside it | Built |
 | Keep awake | Built, but not yet tested on a controller. It checks in every 3 minutes so the controller doesn't fall asleep. Each time the controller reconnects, open PadAway once for it to work again |
 | Night mode | Built, and tested against a simulated controller, but not yet on a real one. The Home light may stay faintly lit, because it has no off. Each time the controller reconnects, open PadAway once for it to work again |
 | Light colours | Only the colour that comes with a setup |

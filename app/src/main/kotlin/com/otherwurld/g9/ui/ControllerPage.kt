@@ -88,6 +88,8 @@ interface PadActions {
     fun connect()
     /** Downloads and installs the newer version of the app. */
     fun update()
+    /** Closes the question about a newer version until the app is opened again. */
+    fun updateLater()
 }
 
 @Composable
@@ -182,7 +184,7 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
             LightsButton(s, act, Modifier.align(Alignment.CenterStart))
             FinishSwitch(s.finish, act::setFinish, Modifier.align(Alignment.CenterEnd))
         }
-        if (s.guide) ShortcutGuide(s, act) else if (s.awakePanel) AwakePanel(s, act) else if (s.nightPanel) NightPanel(s, act)
+        if (s.asksUpdate) UpdatePanel(s, act) else if (s.guide) ShortcutGuide(s, act) else if (s.awakePanel) AwakePanel(s, act) else if (s.nightPanel) NightPanel(s, act)
     }
 }
 

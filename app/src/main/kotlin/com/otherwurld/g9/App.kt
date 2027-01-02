@@ -206,12 +206,13 @@ class Hub(private val app: Context) : PadActions {
             asked = null
             val a = allowed()
             // Opens by itself until it has been finished or put off once. A switch that is already on needs a moment to connect.
-            state.update { it.copy(shortcutsAllowed = a, guide = it.guide || !a && !it.shortcutsOn && !prefs.getBoolean(GUIDED, false)) }
+            state.update { it.copy(updateLater = false, shortcutsAllowed = a, guide = it.guide || !a && !it.shortcutsOn && !prefs.getBoolean(GUIDED, false)) }
             refresh()
             updater.check()
         } }
 
     override fun update() = updater.install()
+    override fun updateLater() = state.update { it.copy(updateLater = true) }
     override fun connect() { asked = null; openDevice = null; refresh() }
 
     fun refresh() {

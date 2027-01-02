@@ -40,6 +40,7 @@ private object NoActions : PadActions {
     override fun setDark(dark: Boolean) {}
     override fun setNight(edit: (Night) -> Night) {}
     override fun nightPanel(show: Boolean) {}
+    override fun updateLater() {}
     override fun openAppInfo() {}
     override fun connect() {}
     override fun update() {}
@@ -152,7 +153,9 @@ fun main(args: Array<String>) {
         return
     }
     if (args.getOrNull(1) == "update") {
-        shot(out, "update", 1.5f, s.copy(page = Page.SETUPS, original = cfg, shortcutsOn = true, update = Update.Ready("0.1.12")))
+        val u = s.copy(page = Page.SETUPS, original = cfg, shortcutsOn = true, config = Setup.DEFAULT.on(cfg), update = Update.Ready("0.1.20", "New: night mode turns the controller's lights off on a schedule you choose."))
+        shot(out, "update-ask", 1.5f, u); shot(out, "update-later", 1.5f, u.copy(updateLater = true))
+        shot(out, "update-busy", 1.5f, u.copy(update = Update.Busy("0.1.20", 42))); shot(out, "update-failed", 1.5f, u.copy(update = Update.Failed("0.1.20")))
         return
     }
     if (args.getOrNull(1) == "base") { // empty controllers to draw mock-ups on

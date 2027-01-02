@@ -12,7 +12,7 @@ android {
         applicationId = "com.otherwurld.g9companion"
         minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "18").toInt()
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "19").toInt()
         versionName = "0.1.$versionCode"
     }
     signingConfigs {

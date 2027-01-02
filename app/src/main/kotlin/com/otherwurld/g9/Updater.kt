@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.core.content.IntentCompat
 import com.otherwurld.g9.ui.Update
 import com.otherwurld.g9.ui.buildOf
+import com.otherwurld.g9.ui.plainNotes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ import java.net.URL
 class Updater(private val app: Context, private val scope: CoroutineScope) {
     val state = MutableStateFlow<Update>(Update.None)
     private var from: String? = null
+    private var notes = ""
     private var looked = 0L
     private var wanted = false
 
@@ -36,7 +38,7 @@ class Updater(private val app: Context, private val scope: CoroutineScope) {
         if (wanted && app.packageManager.canRequestPackageInstalls()) { wanted = false; return install() }
         wanted = false
         val now = System.currentTimeMillis()
-        if (state.value != Update.None || now - looked < AN_HOUR) return
+        if (state.value is Update.Busy || now - looked < TEN_MINUTES) return
         looked = now
         scope.launch(Dispatchers.IO) {
             try {
@@ -45,7 +47,7 @@ class Updater(private val app: Context, private val scope: CoroutineScope) {
                 val files = r.getJSONArray("assets")
                 val apk = (0 until files.length()).map { files.getJSONObject(it).getString("browser_download_url") }.firstOrNull { it.endsWith(".apk") }
                 val mine = app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
-                if (apk != null && (buildOf(name) ?: 0) > mine) { from = apk; state.value = Update.Ready(name) }
+                if (apk != null && (buildOf(name) ?: 0) > mine) { from = apk; notes = plainNotes(r.optString("body")); if (state.value !is Update.Busy) state.value = Update.Ready(name, notes) }
             } catch (_: IOException) { looked = 0 } catch (_: JSONException) { }
         }
     }
@@ -98,7 +100,7 @@ class Updater(private val app: Context, private val scope: CoroutineScope) {
             PackageInstaller.STATUS_PENDING_USER_ACTION ->
                 IntentCompat.getParcelableExtra(i, Intent.EXTRA_INTENT, Intent::class.java)?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             PackageInstaller.STATUS_SUCCESS -> Unit // Android has already closed this version
-            PackageInstaller.STATUS_FAILURE_ABORTED -> state.value = Update.Ready(name)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> state.value = Update.Ready(name, notes)
             else -> state.value = Update.Failed(name)
         }
     }
@@ -110,7 +112,7 @@ class Updater(private val app: Context, private val scope: CoroutineScope) {
 
     private companion object {
         const val LATEST = "https://api.github.com/repos/otherwurld/padaway/releases/latest"
-        const val AN_HOUR = 3_600_000L
+        const val TEN_MINUTES = 600_000L // GitHub allows 60 looks an hour
     }
 }
 

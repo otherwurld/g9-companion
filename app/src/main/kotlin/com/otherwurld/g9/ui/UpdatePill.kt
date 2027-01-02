@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 /** A newer version of the app, and how far along installing it is. */
 sealed class Update(val version: String?) {
     data object None : Update(null)
-    data class Ready(val name: String) : Update(name)
+    data class Ready(val name: String, val notes: String = "") : Update(name)
     data class Busy(val name: String, val percent: Int) : Update(name)
     data class Failed(val name: String) : Update(name)
 }
