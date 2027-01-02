@@ -23,11 +23,25 @@ class SetupTest {
         assertEquals(listOf(Ctl.L4), Setup.DEFAULT.on(G9Config()).tabletButtons())
     }
 
-    @Test fun buttonsThatAreEasyToHitByMistakeStayOff() {
-        val old = G9Config(back = mapOf(BackButton.L4 to BackAction.Press(PadKey.VIEW), BackButton.R4 to BackAction.Press(PadKey.B), BackButton.L5 to tabletKey, BackButton.R5 to BackAction.Press(PadKey.A)))
-        assertTrue(hasOldDefault(old))
-        for (p in Setup.entries) for (b in listOf(BackButton.L5, BackButton.R5)) assertEquals(BackAction.None, p.on(old).backAction(b))
-        assertFalse(hasOldDefault(Setup.DEFAULT.on(old)))
+    private fun back(vararg k: PadKey) = BackButton.entries.zip(k.map { BackAction.Press(it) }).toMap()
+
+    @Test fun setupsNeverChangeL5OrR5() {
+        val mine = G9Config(back = mapOf(BackButton.L5 to BackAction.Press(PadKey.X), BackButton.R5 to tabletKey))
+        for (p in Setup.entries) {
+            assertEquals(BackAction.Press(PadKey.X), p.on(mine).backAction(BackButton.L5))
+            assertEquals(tabletKey, p.on(mine).backAction(BackButton.R5))
+            assertTrue(p.isOn(p.on(mine)))
+            assertEquals("Kept as you set them", p.lines(UiState(config = mine)).toMap()["L5 R5"])
+            assertEquals("Empty, set your own", p.lines(UiState()).toMap()["L5 R5"])
+        }
+    }
+
+    @Test fun onlyWhatAnOldSetupPutThereIsCleared() {
+        val old = withoutOldSetup(G9Config(back = back(PadKey.VIEW, PadKey.B, PadKey.HOME, PadKey.A)))!!
+        assertEquals(listOf(Ctl.L4), old.tabletButtons()); assertEquals(BackAction.None, old.backAction(BackButton.R5))
+        val game = withoutOldSetup(G9Config(back = back(PadKey.L3, PadKey.R3, PadKey.B, PadKey.A)))!!
+        assertEquals(BackAction.Press(PadKey.L3), game.backAction(BackButton.L4)); assertEquals(BackAction.None, game.backAction(BackButton.L5))
+        assertNull(withoutOldSetup(G9Config(back = back(PadKey.L3, PadKey.R3, PadKey.X, PadKey.A))))
     }
 
     @Test fun roundedColoursStillCount() {

@@ -122,8 +122,9 @@ class Hub(private val app: Context) : PadActions {
         }
         // The first time, Default is simply on. Not if something on a back button couldn't be put back.
         if (!prefs.contains(USED) && original != null && BackButton.entries.none { stored.backAction(it) is BackAction.Unknown }) {
-            use(Setup.DEFAULT)
-        } else if (!prefs.contains(MOVED) && hasOldDefault(stored)) use(Setup.DEFAULT) // off L5 and R5; once, so Undo sticks
+            prefs.edit().putBoolean(USED, true).apply()
+            replace { Setup.DEFAULT.on(it).withLowestEmpty() }
+        } else if (!prefs.contains(MOVED)) withoutOldSetup(stored)?.let { n -> replace { n } } // once, so Undo sticks
         prefs.edit().putBoolean(MOVED, true).apply()
     }
 

@@ -34,15 +34,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.otherwurld.g9.protocol.*
 
-private val idle = "L5 R5" to "Off, easy to hit by mistake"
+private val lowest = listOf(BackButton.L5, BackButton.R5)
+/** L5 and R5 are easy to press by mistake, so they start with nothing on them. After that they are the person's own. */
+fun G9Config.withLowestEmpty() = copy(back = back + lowest.associateWith { BackAction.None })
 
-/** What Default put on the back buttons up to version 0.1.13. */
-fun hasOldDefault(c: G9Config) = listOf(BackButton.L4 to PadKey.VIEW, BackButton.R4 to PadKey.B, BackButton.L5 to PadKey.HOME, BackButton.R5 to PadKey.A)
-    .all { (b, k) -> c.backAction(b) == BackAction.Press(k) }
+/** Setups up to version 0.1.13 also filled L5 and R5. Gives the settings without that, or null if they aren't from one. */
+fun withoutOldSetup(c: G9Config): G9Config? {
+    fun has(vararg k: PadKey) = BackButton.entries.indices.all { c.backAction(BackButton.entries[it]) == BackAction.Press(k[it]) }
+    return when {
+        has(PadKey.VIEW, PadKey.B, PadKey.HOME, PadKey.A) -> Setup.DEFAULT.on(c).withLowestEmpty()
+        has(PadKey.L3, PadKey.R3, PadKey.B, PadKey.A) || has(PadKey.X, PadKey.B, PadKey.LB, PadKey.A) ||
+            has(PadKey.VIEW, PadKey.MENU, PadKey.LB, PadKey.RB) -> c.withLowestEmpty()
+        else -> null
+    }
+}
 
 /**
  * Ready-made settings for a kind of game. [lines] says what it does, in words that need no explaining.
- * L5 and R5 sit where the fingers rest and are easy to press by accident, so setups only use L4 and R4.
+ * They only fill L4 and R4. L5 and R5 are left as the person has them.
  */
 enum class Setup(
     val label: String, val light: Hsb, private val stick: Zone, private val trigger: Zone, private val l4: PadKey, private val r4: PadKey,
@@ -54,42 +63,40 @@ enum class Setup(
     ),
     SHOOTER(
         "Shooter", Hsb(10, 100, 100), Zone(7, 95), Zone(3, 50), PadKey.L3, PadKey.R3,
-        listOf("LT RT" to "Fire with half a pull", "Sticks" to "React to smaller moves", "L4" to "Sprint", "R4" to "Melee", idle),
+        listOf("LT RT" to "Fire with half a pull", "Sticks" to "React to smaller moves", "L4" to "Sprint", "R4" to "Melee"),
     ),
     RACING(
         "Racing", Hsb(150, 100, 100), Zone(4, 100), Zone(3, 100), PadKey.X, PadKey.B,
-        listOf("LT RT" to "Use the whole pull", "Sticks" to "Steer from the lightest touch", "L4" to "Gear down", "R4" to "Gear up", idle),
+        listOf("LT RT" to "Use the whole pull", "Sticks" to "Steer from the lightest touch", "L4" to "Gear down", "R4" to "Gear up"),
     ),
     ADVENTURE(
         "Adventure", Hsb(96, 100, 100), Zone(10, 98), Zone(5, 90), PadKey.L3, PadKey.R3,
-        listOf("LT RT" to "Balanced", "Sticks" to "Steady, no drifting", "L4" to "Sprint", "R4" to "Lock on", idle),
+        listOf("LT RT" to "Balanced", "Sticks" to "Steady, no drifting", "L4" to "Sprint", "R4" to "Lock on"),
     ),
     RETRO(
         "Retro", Hsb(195, 100, 100), Zone(20, 85), Zone(5, 30), PadKey.VIEW, PadKey.MENU,
-        listOf("LT RT" to "Short, like buttons", "Sticks" to "Full tilt sooner", "L4" to "Select", "R4" to "Start", idle),
+        listOf("LT RT" to "Short, like buttons", "Sticks" to "Full tilt sooner", "L4" to "Select", "R4" to "Start"),
     );
 
-    /** Vibration, the Home light and the button layout are yours, so they stay as they are. */
+    /** Vibration, the Home light, the button layout, L5 and R5 are yours, so they stay as they are. */
     fun on(c: G9Config): G9Config {
         val ring = Ring(light, RingEffect.SOLID, c.leftRing.speed, c.leftRing.level)
         return c.copy(
             leftStick = stick, rightStick = stick, leftTrigger = trigger, rightTrigger = trigger,
             quickLeft = false, quickRight = false, diagonalLock = false, swapStickDpad = false, leftRing = ring, rightRing = ring,
-            back = mapOf(
-                BackButton.L4 to BackAction.Press(l4), BackButton.R4 to BackAction.Press(r4),
-                BackButton.L5 to BackAction.None, BackButton.R5 to BackAction.None,
-            ),
+            back = c.back + mapOf(BackButton.L4 to BackAction.Press(l4), BackButton.R4 to BackAction.Press(r4)),
         )
     }
 
     fun lines(s: UiState): List<Pair<String, String>> {
+        val own = "L5 R5" to if (lowest.all { s.config.backAction(it) == BackAction.None }) "Empty, set your own" else "Kept as you set them"
         if (this == DEFAULT) {
             fun does(g: Gesture) = s.does(g) ?: "Nothing"
             return listOf(
-                "L4 tap" to does(Gesture.TAP), "R4" to "Back", "L4 twice" to does(Gesture.DOUBLE), idle, "L4 hold" to does(Gesture.HOLD),
+                "L4 tap" to does(Gesture.TAP), "R4" to "Back", "L4 twice" to does(Gesture.DOUBLE), own, "L4 hold" to does(Gesture.HOLD),
             )
         }
-        return lines
+        return lines + own
     }
 
     /** Colours are left out: the controller rounds them, and a new colour doesn't make it another setup. */
