@@ -43,6 +43,7 @@ data class ControllerInfo(val firmware: String, val protocol: String, val made: 
 
 /** Profiles as plain `name=value` lines, so they can be read, edited and shared. */
 object ProfileText {
+    // Files saved before the app was called PadAway start with this, so it stays.
     private const val HEADER = "# G9 Companion profile 1"
 
     fun write(c: G9Config): String = buildString {
@@ -75,7 +76,7 @@ object ProfileText {
     /** Missing lines keep the value from [base]. Throws IllegalArgumentException on bad input. */
     fun read(text: String, base: G9Config): G9Config {
         val lines = text.trimStart('\uFEFF').lines().map { it.trim() }
-        require(lines.firstOrNull() == HEADER) { "This file isn't a G9 Companion profile" }
+        require(lines.firstOrNull() == HEADER) { "This file isn't a PadAway profile" }
         val m = lines.drop(1).filter { it.isNotEmpty() && !it.startsWith("#") }.associate {
             require('=' in it) { "Can't read the line \"$it\"" }
             it.substringBefore('=') to it.substringAfter('=')

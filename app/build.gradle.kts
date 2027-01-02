@@ -8,10 +8,11 @@ android {
     namespace = "com.otherwurld.g9"
     compileSdk = 35
     defaultConfig {
+        // The app was first called G9 Companion. This id must not change, or updates would install as a second app.
         applicationId = "com.otherwurld.g9companion"
         minSdk = 31
         targetSdk = 35
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "15").toInt()
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "16").toInt()
         versionName = "0.1.$versionCode"
     }
     signingConfigs {

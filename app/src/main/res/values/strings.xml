@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">G9 Companion</string>
-    <string name="service_name">G9 Companion shortcuts</string>
+    <string name="app_name">PadAway</string>
+    <string name="service_name">PadAway shortcuts</string>
     <string name="service_about">Lets you hold View on the G9 and press a button to open recent apps, notifications, quick settings and more. It looks at the G9\'s buttons, and at which app is open so that View doesn\'t open a menu on the home screen. To close an app it opens recent apps and swipes the app away. It can\'t read the screen, and it stores and sends nothing.</string>
 </resources>

@@ -59,7 +59,7 @@ fun ShortcutGuide(s: UiState, act: PadActions) = Box(
         when (step) {
             GuideStep.SWITCH -> {
                 T("They open recent apps, notifications and more from the controller. Android needs your permission once.", Type.body, align = TextAlign.Center)
-                Steps("Tap Open settings below.", "Find G9 Companion shortcuts. It may be under Downloaded apps.", "Switch it on, allow it, and come back here.")
+                Steps("Tap Open settings below.", "Find PadAway shortcuts. It may be under Downloaded apps.", "Switch it on, allow it, and come back here.")
                 SwitchPicture()
                 Big("Open settings", true) { act.openAccessibility() }
             }
@@ -75,7 +75,7 @@ fun ShortcutGuide(s: UiState, act: PadActions) = Box(
             }
             GuideStep.STOPPED -> {
                 T("The switch is on, but the shortcuts aren't running.", Type.body, align = TextAlign.Center)
-                Steps("Tap Open settings below.", "Switch G9 Companion shortcuts off, then on again.", "Come back here.")
+                Steps("Tap Open settings below.", "Switch PadAway shortcuts off, then on again.", "Come back here.")
                 Big("Open settings", true) { act.openAccessibility() }
             }
             GuideStep.TRY -> {
@@ -113,7 +113,7 @@ private fun SwitchPicture() = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.page).padding(horizontal = 20.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    T("G9 Companion shortcuts", Type.label, Modifier.weight(1f))
+    T("PadAway shortcuts", Type.label, Modifier.weight(1f))
     Box(Modifier.size(50.dp, 28.dp).clip(CircleShape).background(Ink.hot).padding(4.dp), contentAlignment = Alignment.CenterEnd) {
         Box(Modifier.size(20.dp).clip(CircleShape).background(Ink.onHot))
     }

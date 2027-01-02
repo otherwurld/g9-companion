@@ -28,7 +28,7 @@ jobs:
         run: |
           v=0.1.${{ github.run_number }}
           cp app/build/outputs/apk/release/app-release.apk g9-companion-$v.apk
-          gh release create v$v g9-companion-$v.apk --prerelease --target ${{ github.sha }} --title "G9 Companion $v" --notes "Test build."
+          gh release create v$v g9-companion-$v.apk --prerelease --target ${{ github.sha }} --title "PadAway $v" --notes "Test build."
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

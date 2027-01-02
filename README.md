@@ -1,4 +1,4 @@
-# G9 Companion
+# PadAway
 
 An Android app for the Lenovo Legion G9 controllers (2025, 2026 and Wuji) on a Legion tablet. It draws the controller around the screen, lights up what you press, and lets you change what the buttons do. Settings are stored in the controller itself.
 
@@ -21,7 +21,7 @@ The app looks for the newest release when it opens and offers to install it. Dra
 ## Making a version
 
 1. Raise the number in `app/build.gradle.kts`.
-2. Run `tools/release.sh <key folder>`. It tests, builds and signs `g9-companion-0.1.N.apk`.
+2. Run `tools/release.sh <key folder>`. It tests, builds and signs `padaway-0.1.N.apk`.
 3. Put that file on a release tagged `v0.1.N`.
 
 Versions are signed with a private key that is **not** in this repository. Without it, nobody can make an update that installs. `app/sideload.keystore` is the old key, which is public. It is only used to prove that the private key took over from it, so that versions up to 0.1.10 can update without an uninstall. A plain Gradle build is signed with the old key and won't install over 0.1.11 or later.
