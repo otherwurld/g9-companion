@@ -106,8 +106,9 @@ fun main(args: Array<String>) {
     if (args.getOrNull(1) == "default") {
         val on = s.copy(page = Page.SETUPS, config = Setup.DEFAULT.on(cfg), original = cfg, before = cfg)
         shot(out, "default-first", 1.5f, on); shot(out, "default-on", 1.5f, on.copy(shortcutsOn = true, before = null, lastShortcut = TabletAction.RECENTS to true))
+        shot(out, "shooter", 1.5f, on.copy(setup = Setup.SHOOTER))
         shot(out, "view-off", 1.5f, s.copy(layer = Layer.VIEW))
-        shot(out, "tablet-off", 1.5f, s.copy(layer = Layer.BACK, selected = Ctl.L5, config = Setup.DEFAULT.on(cfg)))
+        shot(out, "tablet-off", 1.5f, s.copy(layer = Layer.BACK, selected = Ctl.L4, config = Setup.DEFAULT.on(cfg)))
         return
     }
     if (args.getOrNull(1) == "guide") {

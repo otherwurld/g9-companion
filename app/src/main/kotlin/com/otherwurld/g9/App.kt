@@ -123,7 +123,8 @@ class Hub(private val app: Context) : PadActions {
         // The first time, Default is simply on. Not if something on a back button couldn't be put back.
         if (!prefs.contains(USED) && original != null && BackButton.entries.none { stored.backAction(it) is BackAction.Unknown }) {
             use(Setup.DEFAULT)
-        }
+        } else if (!prefs.contains(MOVED) && hasOldDefault(stored)) use(Setup.DEFAULT) // off L5 and R5; once, so Undo sticks
+        prefs.edit().putBoolean(MOVED, true).apply()
     }
 
     /** The shortcut service needs these even when the controller's settings haven't been read. */
@@ -256,6 +257,7 @@ class Hub(private val app: Context) : PadActions {
         const val TABLET = "tabletButtons"
         const val USED = "setupUsed"
         const val APPS = "apps"
+        const val MOVED = "movedOffL5"
         const val GUIDED = "guided"
     }
 }

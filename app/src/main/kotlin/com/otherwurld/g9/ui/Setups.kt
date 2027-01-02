@@ -34,39 +34,51 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.otherwurld.g9.protocol.*
 
-/** Ready-made settings for a kind of game. [lines] says what it does, in words that need no explaining. */
+private val idle = "L5 R5" to "Off, easy to hit by mistake"
+
+/** What Default put on the back buttons up to version 0.1.13. */
+fun hasOldDefault(c: G9Config) = listOf(BackButton.L4 to PadKey.VIEW, BackButton.R4 to PadKey.B, BackButton.L5 to PadKey.HOME, BackButton.R5 to PadKey.A)
+    .all { (b, k) -> c.backAction(b) == BackAction.Press(k) }
+
+/**
+ * Ready-made settings for a kind of game. [lines] says what it does, in words that need no explaining.
+ * L5 and R5 sit where the fingers rest and are easy to press by accident, so setups only use L4 and R4.
+ */
 enum class Setup(
-    val label: String, val light: Hsb, private val stick: Zone, private val trigger: Zone, private val back: List<PadKey>,
+    val label: String, val light: Hsb, private val stick: Zone, private val trigger: Zone, private val l4: PadKey, private val r4: PadKey,
     private val lines: List<Pair<String, String>>,
 ) {
     /** For getting around Android. Its lines come from the tablet button's own settings. */
     DEFAULT(
-        "Default", Hsb(0, 0, 100), Zone(10, 100), Zone(5, 95), listOf(PadKey.VIEW, PadKey.B, PadKey.HOME, PadKey.A), emptyList(),
+        "Default", Hsb(0, 0, 100), Zone(10, 100), Zone(5, 95), PadKey.HOME, PadKey.B, emptyList(),
     ),
     SHOOTER(
-        "Shooter", Hsb(10, 100, 100), Zone(7, 95), Zone(3, 50), listOf(PadKey.L3, PadKey.R3, PadKey.B, PadKey.A),
-        listOf("LT RT" to "Fire with half a pull", "Sticks" to "React to smaller moves", "L4" to "Sprint", "R4" to "Melee", "L5" to "Crouch", "R5" to "Jump"),
+        "Shooter", Hsb(10, 100, 100), Zone(7, 95), Zone(3, 50), PadKey.L3, PadKey.R3,
+        listOf("LT RT" to "Fire with half a pull", "Sticks" to "React to smaller moves", "L4" to "Sprint", "R4" to "Melee", idle),
     ),
     RACING(
-        "Racing", Hsb(150, 100, 100), Zone(4, 100), Zone(3, 100), listOf(PadKey.X, PadKey.B, PadKey.LB, PadKey.A),
-        listOf("LT RT" to "Use the whole pull", "Sticks" to "Steer from the lightest touch", "L4" to "Gear down", "R4" to "Gear up", "L5" to "Clutch", "R5" to "Handbrake"),
+        "Racing", Hsb(150, 100, 100), Zone(4, 100), Zone(3, 100), PadKey.X, PadKey.B,
+        listOf("LT RT" to "Use the whole pull", "Sticks" to "Steer from the lightest touch", "L4" to "Gear down", "R4" to "Gear up", idle),
     ),
     ADVENTURE(
-        "Adventure", Hsb(96, 100, 100), Zone(10, 98), Zone(5, 90), listOf(PadKey.L3, PadKey.R3, PadKey.B, PadKey.A),
-        listOf("LT RT" to "Balanced", "Sticks" to "Steady, no drifting", "L4" to "Sprint", "R4" to "Lock on", "L5" to "Dodge", "R5" to "Jump"),
+        "Adventure", Hsb(96, 100, 100), Zone(10, 98), Zone(5, 90), PadKey.L3, PadKey.R3,
+        listOf("LT RT" to "Balanced", "Sticks" to "Steady, no drifting", "L4" to "Sprint", "R4" to "Lock on", idle),
     ),
     RETRO(
-        "Retro", Hsb(195, 100, 100), Zone(20, 85), Zone(5, 30), listOf(PadKey.VIEW, PadKey.MENU, PadKey.LB, PadKey.RB),
-        listOf("LT RT" to "Short, like buttons", "Sticks" to "Full tilt sooner", "L4" to "Select", "R4" to "Start", "L5" to "L shoulder", "R5" to "R shoulder"),
+        "Retro", Hsb(195, 100, 100), Zone(20, 85), Zone(5, 30), PadKey.VIEW, PadKey.MENU,
+        listOf("LT RT" to "Short, like buttons", "Sticks" to "Full tilt sooner", "L4" to "Select", "R4" to "Start", idle),
     );
 
-    /** Vibration, the Home light, the button layout and a tablet button are yours, so they stay as they are. */
+    /** Vibration, the Home light and the button layout are yours, so they stay as they are. */
     fun on(c: G9Config): G9Config {
         val ring = Ring(light, RingEffect.SOLID, c.leftRing.speed, c.leftRing.level)
         return c.copy(
             leftStick = stick, rightStick = stick, leftTrigger = trigger, rightTrigger = trigger,
             quickLeft = false, quickRight = false, diagonalLock = false, swapStickDpad = false, leftRing = ring, rightRing = ring,
-            back = BackButton.entries.associateWith { b -> if (c.backAction(b) == tabletKey) tabletKey else BackAction.Press(back[b.ordinal]) },
+            back = mapOf(
+                BackButton.L4 to BackAction.Press(l4), BackButton.R4 to BackAction.Press(r4),
+                BackButton.L5 to BackAction.None, BackButton.R5 to BackAction.None,
+            ),
         )
     }
 
@@ -74,12 +86,10 @@ enum class Setup(
         if (this == DEFAULT) {
             fun does(g: Gesture) = s.does(g) ?: "Nothing"
             return listOf(
-                "L5 tap" to does(Gesture.TAP), "R5" to "Select", "L5 twice" to does(Gesture.DOUBLE), "R4" to "Back",
-                "L5 hold" to does(Gesture.HOLD), "L4" to "Hold for shortcuts",
+                "L4 tap" to does(Gesture.TAP), "R4" to "Back", "L4 twice" to does(Gesture.DOUBLE), idle, "L4 hold" to does(Gesture.HOLD),
             )
         }
-        val tablet = s.config.tabletButtons().map { it.cap }
-        return lines.map { (cap, what) -> cap to if (cap in tablet) "Your tablet button" else what }
+        return lines
     }
 
     /** Colours are left out: the controller rounds them, and a new colour doesn't make it another setup. */
@@ -123,7 +133,7 @@ fun SetupPanel(s: UiState, act: PadActions, modifier: Modifier) {
         T(
             if (s.setup != Setup.DEFAULT) "Names are what most of these games use. Some games differ."
             else if (s.shortcutsOn) shortcutStatus(s)
-            else "L5 works once shortcuts are on.", Type.body, color = Ink.faint, align = TextAlign.Center)
+            else "L4 works once shortcuts are on.", Type.body, color = Ink.faint, align = TextAlign.Center)
     }
 }
 

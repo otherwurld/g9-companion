@@ -20,9 +20,14 @@ class SetupTest {
 
     @Test fun defaultComesFirstAndHasTheTabletButton() {
         assertEquals(Setup.DEFAULT, Setup.entries.first())
-        assertEquals(listOf(Ctl.L5), Setup.DEFAULT.on(G9Config()).tabletButtons())
-        // and it stays when a game's setup is used
-        assertEquals(listOf(Ctl.L5), Setup.SHOOTER.on(Setup.DEFAULT.on(G9Config())).tabletButtons())
+        assertEquals(listOf(Ctl.L4), Setup.DEFAULT.on(G9Config()).tabletButtons())
+    }
+
+    @Test fun buttonsThatAreEasyToHitByMistakeStayOff() {
+        val old = G9Config(back = mapOf(BackButton.L4 to BackAction.Press(PadKey.VIEW), BackButton.R4 to BackAction.Press(PadKey.B), BackButton.L5 to tabletKey, BackButton.R5 to BackAction.Press(PadKey.A)))
+        assertTrue(hasOldDefault(old))
+        for (p in Setup.entries) for (b in listOf(BackButton.L5, BackButton.R5)) assertEquals(BackAction.None, p.on(old).backAction(b))
+        assertFalse(hasOldDefault(Setup.DEFAULT.on(old)))
     }
 
     @Test fun roundedColoursStillCount() {

@@ -33,9 +33,9 @@ class TabletButtonTest {
         assertEquals(emptyMap(), GestureText.read(""))
     }
 
-    @Test fun setupsLeaveTheTabletButtonAlone() {
-        val c = Setup.SHOOTER.on(G9Config(back = mapOf(BackButton.L5 to tabletKey)))
-        assertEquals(listOf(Ctl.L5), c.tabletButtons())
+    @Test fun onlyDefaultHasATabletButtonSoGamesGetBothBackButtons() {
+        val c = Setup.SHOOTER.on(Setup.DEFAULT.on(G9Config()))
+        assertEquals(emptyList(), c.tabletButtons())
         assertEquals(BackAction.Press(PadKey.L3), c.backAction(BackButton.L4))
         assertTrue(Setup.SHOOTER.isOn(c))
     }
