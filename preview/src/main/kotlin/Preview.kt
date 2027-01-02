@@ -43,15 +43,16 @@ private object NoActions : PadActions {
 }
 
 /** 2560x1600 is the Legion Y700's screen; [density] 2 or 2.5 covers its display-size settings. */
-private fun shot(out: File, name: String, density: Float, s: UiState, live: LivePad = LivePad()) {
-    val scene = ImageComposeScene(2560, 1600, Density(density)) {
+private fun shot(out: File, name: String, density: Float, s: UiState, live: LivePad = LivePad(), readme: Boolean = false) {
+    val scene = ImageComposeScene(if (readme) 1920 else 2560, if (readme) 1200 else 1600, Density(density)) {
         CompositionLocalProvider(LocalFont provides barlow) {
             Box(Modifier.fillMaxSize().background(Ink.page)) { FixedWidth { ControllerPage(s, live, NoActions) } }
         }
     }
     var img = scene.render(0)
     for (i in 1..12) img = scene.render(i * 50_000_000L)
-    File(out, "$name.png").writeBytes(img.encodeToData()!!.bytes)
+    if (readme) File(out, "$name.webp").writeBytes(img.encodeToData(org.jetbrains.skia.EncodedImageFormat.WEBP, 88)!!.bytes)
+    else File(out, "$name.png").writeBytes(img.encodeToData()!!.bytes)
     scene.close()
 }
 
@@ -152,6 +153,21 @@ fun main(args: Array<String>) {
     if (args.getOrNull(1) == "tablet") {
         val t = s.copy(layer = Layer.BACK, selected = Ctl.L5, config = cfg.copy(back = cfg.back + (BackButton.L5 to tabletKey)))
         shot(out, "tablet-off", 1.5f, t); shot(out, "tablet-on", 1.5f, t.copy(shortcutsOn = true)); shot(out, "tablet-pick", 1.5f, s.copy(layer = Layer.BACK, selected = Ctl.L5))
+        return
+    }
+    if (args.getOrNull(1) == "readme") { // the pictures in README.md: gradle -p preview run --args="../docs/screenshots readme"
+        val on = Setup.DEFAULT.on(cfg.copy(back = emptyMap()))
+        val r = s.copy(config = on, original = cfg, shortcutsOn = true, shortcutsHear = true)
+        fun pic(name: String, u: UiState, live: LivePad = LivePad()) = shot(out, name, 1.5f, u, live, readme = true)
+        pic("setups", r.copy(page = Page.SETUPS))
+        pic("setup-shooter", r.copy(page = Page.SETUPS, setup = Setup.SHOOTER))
+        pic("buttons", r, LivePad().apply { down[Ctl.A] = true; lx = 0.7f; ly = -0.6f; rt = 0.8f })
+        pic("back-buttons", r.copy(layer = Layer.BACK, selected = Ctl.L4))
+        pic("shortcuts", r.copy(layer = Layer.VIEW))
+        pic("shortcut-actions", r.copy(layer = Layer.VIEW, selected = Ctl.LB))
+        pic("stick", r.copy(page = Page.TUNE, selected = Ctl.LS), LivePad().apply { demo(Ctl.LS) })
+        pic("trigger", r.copy(page = Page.TUNE, selected = Ctl.RT), LivePad().apply { demo(Ctl.RT) })
+        pic("shortcut-guide", r.copy(page = Page.SETUPS, guide = true, shortcutsOn = false, shortcutsHear = false))
         return
     }
     val pressing = LivePad().apply { down[Ctl.A] = true; lx = 0.7f; ly = -0.6f; rt = 0.8f }
