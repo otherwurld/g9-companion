@@ -27,7 +27,8 @@ class G9Client(private val io: Transport) {
     private fun ByteArray.u(i: Int) = this[i].toInt() and 0xFF
 
     private fun ask(frame: ByteArray, what: String, tries: Int = 3, parse: (ByteArray) -> ByteArray?): ByteArray {
-        while (io.receive(1) != null) { /* drop notices that arrived on their own */ }
+        // Drop notices that arrived on their own, but not forever: one sub-mode never stops sending them.
+        for (i in 1..200) if (io.receive(1) == null) break
         repeat(tries) {
             if (!io.send(frame)) throw G9Exception("The controller was disconnected")
             val end = System.nanoTime() + TIMEOUT_MS * 1_000_000L

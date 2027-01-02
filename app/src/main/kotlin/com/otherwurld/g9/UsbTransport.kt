@@ -39,7 +39,8 @@ class UsbTransport private constructor(
             val iface = (0 until dev.interfaceCount).map { dev.getInterface(it) }
                 .filter { it.interfaceClass == UsbConstants.USB_CLASS_HID && it.end(UsbConstants.USB_DIR_IN) != null && it.end(UsbConstants.USB_DIR_OUT) != null }
                 .takeIf { it.size >= 2 }?.last() ?: return null
-            val conn = usb.openDevice(dev) ?: return null
+            // Android throws, and doesn't return null, if the controller left or its permission ended a moment ago.
+            val conn = try { usb.openDevice(dev) } catch (_: IllegalArgumentException) { null } catch (_: SecurityException) { null } ?: return null
             if (!conn.claimInterface(iface, true)) { conn.close(); return null }
             return UsbTransport(conn, iface, iface.end(UsbConstants.USB_DIR_IN)!!, iface.end(UsbConstants.USB_DIR_OUT)!!)
         }

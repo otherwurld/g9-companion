@@ -173,6 +173,10 @@ class G9ClientTest {
         assertFalse(G9Client(object : Transport { override fun send(frame: ByteArray) = false; override fun receive(timeoutMs: Int) = null }).ping())
     }
 
+    @Test fun aFloodOfNoticesDoesNotHangIt() {
+        assertFalse(G9Client(object : Transport { override fun send(frame: ByteArray) = true; override fun receive(timeoutMs: Int) = ByteArray(64) }).ping())
+    }
+
     @Test fun leavesLenovosSubmode() {
         pad.submode = 3; client.readAll(); assertEquals(1, pad.submode)
     }

@@ -11,7 +11,6 @@ import android.hardware.usb.UsbManager
 import android.os.PowerManager
 import android.os.SystemClock
 import android.text.format.DateFormat
-import android.widget.Toast
 import android.provider.Settings
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
@@ -91,11 +90,15 @@ class Hub(private val app: Context) : PadActions {
         val dev = pad()?.takeIf { it.padMode() == PadMode.ANDROID && usb.hasPermission(it) } ?: return
         scope.launch(wire) {
             val open = client
-            try {
-                if (open != null) open.ping() else UsbTransport.open(usb, dev)?.use { G9Client(it).ping() }
-            } catch (_: SecurityException) { } catch (_: IllegalArgumentException) { } // it left at this very moment
+            if (open != null) open.ping() else UsbTransport.open(usb, dev)?.use { G9Client(it).ping() }
         }
     }
+
+    /**
+     * Shows a short message over whatever is open. Set by the shortcut service, because Android hides
+     * toasts from an app in the background that has no notification permission.
+     */
+    var say: ((String) -> Unit)? = null
 
     /** The controller has left USB. Changing its mode does that for a moment too, so wait before saying anything. */
     private fun left() {
@@ -108,7 +111,7 @@ class Hub(private val app: Context) : PadActions {
             prefs.edit().putString(DROP, note).apply()
             state.update { it.copy(dropped = true, lastDrop = note) }
             if (!visible && app.getSystemService(PowerManager::class.java).isInteractive)
-                Toast.makeText(app, "Controller asleep? Press Home on it once.", Toast.LENGTH_LONG).show()
+                say?.invoke("Controller asleep? Press Home on it once.")
         }
     }
 

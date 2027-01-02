@@ -5,16 +5,20 @@ import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.hardware.input.InputManager
 import android.hardware.usb.UsbManager
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.TextView
 import com.otherwurld.g9.ui.Ctl
 import com.otherwurld.g9.ui.GestureLogic
 import com.otherwurld.g9.ui.ShortcutLogic
@@ -54,10 +58,12 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
     override fun onServiceConnected() {
         launcher = packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         getSystemService(InputManager::class.java).registerInputDeviceListener(this, null)
+        hub.say = ::say
         hub.state.update { it.copy(shortcutsOn = true) }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        hub.say = null
         getSystemService(InputManager::class.java).unregisterInputDeviceListener(this)
         hub.state.update { it.copy(shortcutsOn = false, shortcutsHear = false, lastShortcut = null) }
         return super.onUnbind(intent)
@@ -147,6 +153,23 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
         if (!Settings.System.canWrite(this)) { hub.allowBrightness(); return false }
         val now = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
         return Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, stepBrightness(now, up))
+    }
+
+    /** Can't be touched or focused, so it never takes input from a game. */
+    private fun say(message: String) {
+        val windows = getSystemService(WindowManager::class.java)
+        val dp = resources.displayMetrics.density
+        val note = TextView(this).apply {
+            text = message; textSize = 16f; setTextColor(0xFFE9EDF1.toInt())
+            setPadding((24 * dp).toInt(), (14 * dp).toInt(), (24 * dp).toInt(), (14 * dp).toInt())
+            background = GradientDrawable().apply { setColor(0xF014181D.toInt()); cornerRadius = 28 * dp }
+        }
+        val place = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = (48 * dp).toInt() }
+        try { windows.addView(note, place) } catch (_: WindowManager.BadTokenException) { return } // the service is just stopping
+        timer.postDelayed({ if (note.isAttachedToWindow) windows.removeView(note) }, 4_000)
     }
 
     private var closing = false
