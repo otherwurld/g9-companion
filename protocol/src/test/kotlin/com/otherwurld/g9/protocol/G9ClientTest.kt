@@ -206,4 +206,32 @@ class G9ClientTest {
             "# G9 Companion profile 1\nhomeLight=1,2", "# G9 Companion profile 1\nL4=macro,held"))
             assertFailsWith<IllegalArgumentException>(bad) { ProfileText.read(bad, c) }
     }
+
+    @Test fun lightsGoOffAndComeBackExactly() {
+        pad.rings[1] = intArrayOf(10, 90, 73, 1, 128, 128); pad.rings[2] = intArrayOf(0, 100, 50, 4, 60, 200); pad.home = intArrayOf(40, 50, 60)
+        val day = client.readLights()
+        for (night in 1..5) { // repeated nights must not slowly darken the colours
+            client.setLights(client.readLights(), day.off(true))
+            val dark = client.readLights()
+            assertEquals(listOf(RingEffect.OFF, RingEffect.OFF), listOf(dark.left.effect, dark.right.effect)); assertEquals(1, dark.home.b)
+            assertEquals(day, dark.daytime(day))
+            client.setLights(dark, dark.daytime(day))
+            assertEquals(day, client.readLights())
+        }
+    }
+
+    @Test fun nothingIsWrittenWhenTheLightsAreAlreadyRight() {
+        val dark = client.setLights(client.readLights(), client.readLights().off(true))
+        pad.sent.clear()
+        client.setLights(dark, dark.off(true))
+        assertEquals(0, pad.sent.size)
+    }
+
+    @Test fun theHomeLightCanStayAndALightSetAtNightIsKept() {
+        val day = client.readLights()
+        assertEquals(day.home, day.off(false).home)
+        val mine = day.left.copy(color = Hsb(5, 100, 100))
+        assertEquals(day.copy(left = mine), day.off(true).copy(left = mine).daytime(day))
+        assertEquals(day, day.daytime(null))
+    }
 }

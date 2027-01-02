@@ -29,7 +29,7 @@ enum class TabletAction(val label: String) {
     HOME("Home screen"), BACK("Back"), CLOSE_APP("Close app"), LAST_APP("Last app"), OPEN_APP("Open an app"),
     SCREENSHOT("Screenshot"), PLAY_PAUSE("Play or pause"), MUTE("Mute"),
     VOLUME_UP("Volume up"), VOLUME_DOWN("Volume down"),
-    BRIGHTER("Brighter"), DIMMER("Dimmer"), LOCK("Lock screen"), POWER("Power menu"),
+    BRIGHTER("Brighter"), DIMMER("Dimmer"), LOCK("Lock screen"), POWER("Power menu"), LIGHTS("Controller lights"),
 }
 
 /** An app a shortcut can open. */
@@ -98,6 +98,14 @@ data class UiState(
     /** Talk to the controller now and then, so it doesn't fall asleep. */
     val keepAwake: Boolean = true,
     val awakePanel: Boolean = false,
+    /** When the controller's lights go off. */
+    val night: Night = Night(),
+    val nightPanel: Boolean = false,
+    /** The lights are off now, or will be as soon as the controller can be reached. [config] keeps the daytime ones. */
+    val dark: Boolean = false,
+    /** When the schedule next changes the lights, in words. */
+    val nextNight: String? = null,
+    val clock24: Boolean = false,
     /** It left USB by itself: asleep, unplugged or a loose connection. They look the same from here. */
     val dropped: Boolean = false,
     /** When that last happened, in words. */

@@ -177,9 +177,7 @@ class G9Client(private val io: Transport) {
             check(v.u(4) == want.vibrationLeft && v.u(8) == want.vibrationRight, "vibration level")
             c = c.copy(vibrationLeft = want.vibrationLeft, vibrationRight = want.vibrationRight)
         }
-        if (c.leftRing != want.leftRing) c = c.copy(leftRing = setRing(1, want.leftRing))
-        if (c.rightRing != want.rightRing) c = c.copy(rightRing = setRing(2, want.rightRing))
-        if (c.homeLight != want.homeLight) c = c.copy(homeLight = setHome(want.homeLight))
+        c = c.withLights(setLights(c.lights, want.lights))
 
         if (c.swapFaceButtons != want.swapFaceButtons) {
             ask(Frames.layoutWrite(want.swapFaceButtons), "button layout", parse = framed(3, 0x1E))
@@ -193,6 +191,15 @@ class G9Client(private val io: Transport) {
         }
         return c
     }
+
+    fun readLights() = Lights(ring(1), ring(2), home())
+
+    /** Writes the lights that differ between [now] and [want], and returns what the controller then holds. */
+    fun setLights(now: Lights, want: Lights) = Lights(
+        if (now.left != want.left) setRing(1, want.left) else now.left,
+        if (now.right != want.right) setRing(2, want.right) else now.right,
+        if (now.home != want.home) setHome(want.home) else now.home,
+    )
 
     private fun near(a: Hsb, b: Hsb) =
         kotlin.math.abs(a.h - b.h) <= 2 && kotlin.math.abs(a.s - b.s) <= 2 && kotlin.math.abs(a.b - b.b) <= 2

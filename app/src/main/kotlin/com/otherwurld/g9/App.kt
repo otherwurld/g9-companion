@@ -1,5 +1,6 @@
 package com.otherwurld.g9
 
+import android.app.AlarmManager
 import android.app.Application
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -24,12 +25,22 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Date
 import java.util.concurrent.Executors
 
 class App : Application() {
     lateinit var hub: Hub
     override fun onCreate() { super.onCreate(); hub = Hub(this) }
+}
+
+/** Runs when the lights are due to go off or on, even if the app isn't open. */
+class NightAlarm : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val busy = goAsync()
+        (c.applicationContext as App).hub.lights { busy.finish() }
+    }
 }
 
 /** Holds the connection to the controller and everything the screens show. */
@@ -47,7 +58,11 @@ class Hub(private val app: Context) : PadActions {
     // Touched only on [wire].
     private var transport: UsbTransport? = null
     private var client: G9Client? = null
+    /** What the controller holds. At night its lights are off here, while the state keeps the daytime ones. */
     private var stored = G9Config()
+
+    /** Whether the lights were last set for the night, so they aren't read again each time. Null if that isn't known. */
+    @Volatile private var lit: Boolean? = null
 
     private var openDevice: String? = null
     /** Permission is asked for once per connection; after a "no", only when tapped. */
@@ -64,18 +79,23 @@ class Hub(private val app: Context) : PadActions {
         Finish.entries.firstOrNull { it.name == prefs.getString(FINISH, null) }?.let { f -> state.update { it.copy(finish = f) } }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(ALLOWED)
-            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
         ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                if (i.action == Intent.ACTION_SCREEN_ON) return nudge()
+                when (i.action) {
+                    Intent.ACTION_SCREEN_ON -> { nudge(); return lights() }
+                    Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> return lights()
+                }
                 if (i.action == UsbManager.ACTION_USB_DEVICE_DETACHED && IntentCompat.getParcelableExtra(i, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)?.padMode() != null) left()
                 if (i.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) pressed()
                 refresh()
             }
         }, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         state.update { it.copy(keepAwake = prefs.getBoolean(AWAKE, true), lastDrop = prefs.getString(DROP, null)) }
-        scope.launch { while (true) { delay(NUDGE_MS); nudge() } }
+        prefs.getString(NIGHT, null)?.let { s -> state.update { it.copy(night = Night.read(s)) } }
+        lights()
+        scope.launch { while (true) { delay(NUDGE_MS); nudge(); lights() } }
     }
 
     private var lastPress = SystemClock.elapsedRealtime()
@@ -92,6 +112,69 @@ class Hub(private val app: Context) : PadActions {
             val open = client
             if (open != null) open.ping() else UsbTransport.open(usb, dev)?.use { G9Client(it).ping() }
         }
+    }
+
+    /** Turns the lights off or on if it is time to, and sets the alarm for the next time. Safe to call at any moment. */
+    fun lights(done: () -> Unit = {}) {
+        val now = ZonedDateTime.now()
+        val night = state.value.night
+        val dark = night.dark(now)
+        val next = night.next(now)
+        val clock24 = DateFormat.is24HourFormat(app)
+        state.update { it.copy(dark = dark, clock24 = clock24, nextNight = next?.let { t -> clockAt(t, ZoneId.systemDefault(), clock24) }) }
+        val alarms = app.getSystemService(AlarmManager::class.java)
+        val alarm = PendingIntent.getBroadcast(app, 1, Intent(app, NightAlarm::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        if (next == null) alarms.cancel(alarm)
+        else if (alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm)
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarm)
+        val dev = reachable()
+        // Never used and nothing to bring back: leave the controller alone.
+        if (dev == null || lit == !dark || !dark && !prefs.contains(DAYLIGHT)) return done()
+        scope.launch(wire) {
+            try {
+                val open = client
+                if (open != null) setLights(open, dark, night.home) else UsbTransport.open(usb, dev)?.use { setLights(G9Client(it), dark, night.home) }
+            } catch (e: G9Exception) {
+                lit = null // tried again at the next check
+                if (client != null) state.update { it.copy(message = e.message) }
+            } finally { done() }
+        }
+    }
+
+    /** The controller, if its settings can be changed right now. */
+    private fun reachable() = pad()?.takeIf { it.padMode() == PadMode.ANDROID && usb.hasPermission(it) }
+
+    /** The lights to go back to. Kept outside the controller, because it remembers being dark. */
+    private fun daylight(): Lights? = try {
+        prefs.getString(DAYLIGHT, null)?.let { ProfileText.read(it, G9Config()).lights }
+    } catch (_: IllegalArgumentException) { null }
+    private fun keepDaylight(l: Lights) = prefs.edit().putString(DAYLIGHT, ProfileText.write(G9Config().withLights(l))).commit()
+
+    private fun setLights(c: G9Client, dark: Boolean, homeToo: Boolean) {
+        val now = c.readLights()
+        val day = now.daytime(daylight())
+        if (dark) keepDaylight(day) // before anything goes dark, so the colours can't be lost
+        val held = c.setLights(now, if (dark) day.off(homeToo) else day)
+        if (!dark) prefs.edit().remove(DAYLIGHT).commit()
+        lit = !dark
+        if (c === client) { stored = stored.withLights(held); state.update { it.copy(message = null) } }
+    }
+
+    override fun setDark(dark: Boolean) = night(state.value.night.byHand(dark, ZonedDateTime.now()))
+    override fun setNight(edit: (Night) -> Night) = night(state.value.night.edit(ZonedDateTime.now(), edit))
+    override fun nightPanel(show: Boolean) = state.update { it.copy(nightPanel = show) }
+    private fun night(n: Night) {
+        prefs.edit().putString(NIGHT, n.write()).apply()
+        state.update { it.copy(night = n) }
+        lit = null
+        lights()
+    }
+
+    /** For the shortcut: the other way round from now. Does nothing if the controller can't be reached. */
+    fun flipLights(): Boolean {
+        if (reachable() == null) { say?.invoke("Open PadAway once so it can change the lights."); return false }
+        setDark(!state.value.dark)
+        return true
     }
 
     /**
@@ -135,6 +218,7 @@ class Hub(private val app: Context) : PadActions {
         val (dev, mode) = usb.deviceList.values.firstNotNullOfOrNull { d -> d.padMode()?.let { d to it } } ?: (null to null)
         if (dev == null || dev.deviceName != openDevice) {
             openDevice = null
+            lit = null
             scope.launch(wire) { transport?.close(); transport = null; client = null }
         }
         if (dev != null) state.update { it.copy(dropped = false) }
@@ -169,11 +253,12 @@ class Hub(private val app: Context) : PadActions {
 
     private fun read() {
         stored = (client ?: return).readAll().config
-        keepFirstBackup(stored)
+        val day = stored.withLights(stored.lights.daytime(daylight()))
+        keepFirstBackup(day)
         val original = try { ProfileText.read(firstBackup.readText(), stored) } catch (_: IllegalArgumentException) { null } catch (_: IOException) { null }
         remember(stored)
         state.update { s ->
-            s.copy(link = Link.READY, config = stored, original = original, before = null, message = null, setup = Setup.entries.firstOrNull { it.isOn(stored) } ?: s.setup)
+            s.copy(link = Link.READY, config = day, original = original, before = null, message = null, setup = Setup.entries.firstOrNull { it.isOn(day) } ?: s.setup)
         }
         // The first time, Default is simply on. Not if something on a back button couldn't be put back.
         if (!prefs.contains(USED) && original != null && BackButton.entries.none { stored.backAction(it) is BackAction.Unknown }) {
@@ -181,6 +266,8 @@ class Hub(private val app: Context) : PadActions {
             replace { Setup.DEFAULT.on(it).withLowestEmpty() }
         } else if (!prefs.contains(MOVED)) withoutOldSetup(stored)?.let { n -> replace { n } } // once, so Undo sticks
         prefs.edit().putBoolean(MOVED, true).apply()
+        lit = null
+        scope.launch { lights() }
     }
 
     /** The shortcut service needs these even when the controller's settings haven't been read. */
@@ -206,7 +293,11 @@ class Hub(private val app: Context) : PadActions {
         scope.launch(wire) {
             val c = client ?: return@launch
             try {
-                stored = c.apply(stored, edit(stored))
+                // While the lights are off, new ones are only remembered for the morning.
+                val day = daylight()
+                val want = edit(if (day == null) stored else stored.withLights(day))
+                if (day != null) keepDaylight(want.lights)
+                stored = c.apply(stored, if (day != null) want.withLights(stored.lights) else want)
                 remember(stored)
             } catch (e: G9Exception) {
                 try {
@@ -313,6 +404,8 @@ class Hub(private val app: Context) : PadActions {
         const val TABLET = "tabletButtons"
         const val AWAKE = "keepAwake"
         const val DROP = "lastDrop"
+        const val NIGHT = "night"
+        const val DAYLIGHT = "daylight"
         const val USED = "setupUsed"
         const val APPS = "apps"
         const val MOVED = "movedOffL5"

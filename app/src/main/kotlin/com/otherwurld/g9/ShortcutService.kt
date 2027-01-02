@@ -117,6 +117,7 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
                 ?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } ?: false
             TabletAction.BRIGHTER -> brightness(true)
             TabletAction.DIMMER -> brightness(false)
+            TabletAction.LIGHTS -> hub.flipLights()
             TabletAction.PLAY_PAUSE -> {
                 val audio = getSystemService(AudioManager::class.java)
                 for (way in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) audio.dispatchMediaKeyEvent(KeyEvent(way, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))

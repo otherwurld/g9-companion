@@ -44,24 +44,25 @@ fun AwakePanel(s: UiState, act: PadActions) = Box(
             if (s.dropped) "Press Home on the controller once, briefly. You don't have to unplug it."
             else "If it does fall asleep, press Home on it once, briefly. You don't have to unplug it.", Type.body, align = TextAlign.Center,
         )
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.page)
-                .clickable(role = Role.Switch) { act.setKeepAwake(!s.keepAwake) }.padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f).padding(end = 20.dp)) {
-                T("Keep awake", Type.label)
-                T(
-                    if (s.shortcutsOn) "Checks in with it every 3 minutes while the screen is on." else "Works only while PadAway is open. Turn on shortcuts to have it work in games.",
-                    Type.body,
-                )
-            }
-            Box(
-                Modifier.size(50.dp, 28.dp).clip(CircleShape).background(if (s.keepAwake) Ink.hot else Ink.line).padding(4.dp),
-                contentAlignment = if (s.keepAwake) Alignment.CenterEnd else Alignment.CenterStart,
-            ) { Box(Modifier.size(20.dp).clip(CircleShape).background(if (s.keepAwake) Ink.onHot else Ink.soft)) }
-        }
+        SwitchRow(
+            "Keep awake",
+            if (s.shortcutsOn) "Checks in with it every 3 minutes while the screen is on." else "Works only while PadAway is open. Turn on shortcuts to have it work in games.",
+            s.keepAwake,
+        ) { act.setKeepAwake(!s.keepAwake) }
         s.lastDrop?.let { T(it, Type.body, color = Ink.faint, align = TextAlign.Center) }
         Big("Done", true) { act.awake(false) }
     }
+}
+
+@Composable
+internal fun SwitchRow(title: String, about: String, on: Boolean, flip: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Ink.page)
+        .clickable(role = Role.Switch, onClick = flip).padding(horizontal = 20.dp, vertical = 16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f).padding(end = 20.dp)) { T(title, Type.label); T(about, Type.body) }
+    Box(
+        Modifier.size(50.dp, 28.dp).clip(CircleShape).background(if (on) Ink.hot else Ink.line).padding(4.dp),
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) { Box(Modifier.size(20.dp).clip(CircleShape).background(if (on) Ink.onHot else Ink.soft)) }
 }

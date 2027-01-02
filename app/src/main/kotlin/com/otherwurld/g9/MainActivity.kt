@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
             ?.let { best -> window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId } }
         setContent {
             val s by hub.state.collectAsState()
-            BackHandler(s.guide || s.awakePanel || s.page != Page.SETUPS) { if (s.guide) hub.guide(false) else if (s.awakePanel) hub.awake(false) else if (s.page == Page.BUTTONS && s.selected != null) hub.select(null) else hub.open(Page.SETUPS) }
+            BackHandler(s.guide || s.awakePanel || s.nightPanel || s.page != Page.SETUPS) { if (s.guide) hub.guide(false) else if (s.awakePanel) hub.awake(false) else if (s.nightPanel) hub.nightPanel(false) else if (s.page == Page.BUTTONS && s.selected != null) hub.select(null) else hub.open(Page.SETUPS) }
             CompositionLocalProvider(LocalFont provides barlow) {
                 Box(Modifier.fillMaxSize().background(Ink.page)) { FixedWidth { ControllerPage(s, hub.live, hub) } }
             }

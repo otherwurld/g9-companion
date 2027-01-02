@@ -16,6 +16,26 @@ enum class RingEffect(val code: Int, val label: String) {
 
 data class Ring(val color: Hsb, val effect: RingEffect, val speed: Int, val level: Int)
 
+/** Every light on the controller. The Home light has no off, so 1 is as dark as it gets. */
+data class Lights(val left: Ring, val right: Ring, val home: Hsb) {
+    /** Keeps the colours and only stops the rings, so little has to be written to bring them back. */
+    fun off(homeToo: Boolean) = Lights(
+        left.copy(effect = RingEffect.OFF), right.copy(effect = RingEffect.OFF), if (!homeToo || home.b <= 1) home else Hsb(0, 0, 1),
+    )
+
+    /**
+     * What to go back to in the morning, when the controller now has these lights and [saved] was
+     * kept from before they were turned off. A light that isn't dark was set since then, so it stays.
+     */
+    fun daytime(saved: Lights?) = if (saved == null) this else Lights(
+        if (left.effect == RingEffect.OFF) saved.left else left, if (right.effect == RingEffect.OFF) saved.right else right,
+        if (home.b <= 1) saved.home else home,
+    )
+}
+
+val G9Config.lights get() = Lights(leftRing, rightRing, homeLight)
+fun G9Config.withLights(l: Lights) = copy(leftRing = l.left, rightRing = l.right, homeLight = l.home)
+
 data class Zone(val inner: Int, val outer: Int)
 
 /** Everything the controller stores that this app can change. */

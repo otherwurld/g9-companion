@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import com.otherwurld.g9.protocol.BackAction
 import com.otherwurld.g9.protocol.G9Config
 import com.otherwurld.g9.protocol.PadKey
+import com.otherwurld.g9.protocol.lights
+import com.otherwurld.g9.protocol.withLights
 import kotlinx.coroutines.flow.collectLatest
 
 interface PadActions {
@@ -76,6 +78,11 @@ interface PadActions {
     /** Shows or hides the panel about the controller falling asleep. */
     fun awake(show: Boolean)
     fun setKeepAwake(on: Boolean)
+    /** Turns the controller's lights off or back on, until the schedule next changes them. */
+    fun setDark(dark: Boolean)
+    fun setNight(edit: (Night) -> Night)
+    /** Shows or hides the panel with the night schedule. */
+    fun nightPanel(show: Boolean)
     /** Where Android hides the switch that lets an app from outside the Play Store use Accessibility. */
     fun openAppInfo()
     fun connect()
@@ -164,14 +171,18 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
                             Box(Modifier.height(52.dp).clip(CircleShape).background(Ink.panel).clickable(role = Role.Button) { act.awake(true) }.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                                 T(if (s.keepAwake) "Keep awake: on" else "Keep awake: off", Type.label, lines = 1)
                             }
+                            Box(Modifier.height(52.dp).clip(CircleShape).background(Ink.panel).clickable(role = Role.Button) { act.nightPanel(true) }.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                                T(if (s.night.on) "Night mode: on" else "Night mode: off", Type.label, lines = 1)
+                            }
                         }
                     } else if (page == Page.TUNE) Switch(tunable, s.selected, { if (it == Ctl.DPAD) it.cap else it.full }, act::select)
                     else Switch(Layer.entries, s.layer, { it.label }, act::show)
                 }
             }
+            LightsButton(s, act, Modifier.align(Alignment.CenterStart))
             FinishSwitch(s.finish, act::setFinish, Modifier.align(Alignment.CenterEnd))
         }
-        if (s.guide) ShortcutGuide(s, act) else if (s.awakePanel) AwakePanel(s, act)
+        if (s.guide) ShortcutGuide(s, act) else if (s.awakePanel) AwakePanel(s, act) else if (s.nightPanel) NightPanel(s, act)
     }
 }
 
@@ -187,7 +198,7 @@ private fun Side(
     // While this side fades out it keeps its own labels.
     val layer = if (back) Layer.BACK else if (s.layer == Layer.BACK) Layer.FRONT else s.layer
     // Looking at a setup already shows its lights.
-    val cfg = if (s.page == Page.SETUPS) s.setup.on(s.config) else s.config
+    val cfg = (if (s.page == Page.SETUPS) s.setup.on(s.config) else s.config).let { if (s.dark) it.withLights(it.lights.off(s.night.home)) else it }
     val skin = remember(s.finish) { skinOf(s.finish) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val d = LocalDensity.current

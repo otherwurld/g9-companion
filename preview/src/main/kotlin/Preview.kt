@@ -37,6 +37,9 @@ private object NoActions : PadActions {
     override fun openAccessibility() {}
     override fun awake(show: Boolean) {}
     override fun setKeepAwake(on: Boolean) {}
+    override fun setDark(dark: Boolean) {}
+    override fun setNight(edit: (Night) -> Night) {}
+    override fun nightPanel(show: Boolean) {}
     override fun openAppInfo() {}
     override fun connect() {}
     override fun update() {}
@@ -141,6 +144,13 @@ fun main(args: Array<String>) {
         shot(out, "awake-gone", 1.5f, d); shot(out, "awake-dropped", 1.5f, d.copy(awakePanel = true, shortcutsOn = false))
         return
     }
+    if (args.getOrNull(1) == "night") {
+        val a = s.copy(page = Page.SETUPS, original = cfg, shortcutsOn = true, config = Setup.DEFAULT.on(cfg))
+        val n = a.copy(night = Night(on = true), dark = true, nextNight = "7:00 AM")
+        shot(out, "night-off", 1.5f, a.copy(nightPanel = true)); shot(out, "night-on", 1.5f, n.copy(nightPanel = true))
+        shot(out, "night-page", 1.5f, n); shot(out, "night-tune", 1.5f, n.copy(page = Page.TUNE, selected = Ctl.LS)); shot(out, "night-buttons", 1.5f, a.copy(page = Page.BUTTONS))
+        return
+    }
     if (args.getOrNull(1) == "update") {
         shot(out, "update", 1.5f, s.copy(page = Page.SETUPS, original = cfg, shortcutsOn = true, update = Update.Ready("0.1.12")))
         return
@@ -167,6 +177,7 @@ fun main(args: Array<String>) {
         pic("shortcut-actions", r.copy(layer = Layer.VIEW, selected = Ctl.LB))
         pic("stick", r.copy(page = Page.TUNE, selected = Ctl.LS), LivePad().apply { demo(Ctl.LS) })
         pic("trigger", r.copy(page = Page.TUNE, selected = Ctl.RT), LivePad().apply { demo(Ctl.RT) })
+        pic("night-mode", r.copy(page = Page.SETUPS, nightPanel = true, night = Night(on = true), dark = true, nextNight = "7:00 AM"))
         pic("shortcut-guide", r.copy(page = Page.SETUPS, guide = true, shortcutsOn = false, shortcutsHear = false))
         return
     }
