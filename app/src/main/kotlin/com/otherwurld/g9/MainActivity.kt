@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
             ?.let { best -> window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId } }
         setContent {
             val s by hub.state.collectAsState()
-            BackHandler(s.guide || s.page != Page.SETUPS) { if (s.guide) hub.guide(false) else if (s.page == Page.BUTTONS && s.selected != null) hub.select(null) else hub.open(Page.SETUPS) }
+            BackHandler(s.guide || s.awakePanel || s.page != Page.SETUPS) { if (s.guide) hub.guide(false) else if (s.awakePanel) hub.awake(false) else if (s.page == Page.BUTTONS && s.selected != null) hub.select(null) else hub.open(Page.SETUPS) }
             CompositionLocalProvider(LocalFont provides barlow) {
                 Box(Modifier.fillMaxSize().background(Ink.page)) { FixedWidth { ControllerPage(s, hub.live, hub) } }
             }
@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi") // lint mistakes the framework method for an androidx one
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val c = ctlOf(e.keyCode) ?: return super.dispatchKeyEvent(e)
+        hub.pressed()
         if (e.action == KeyEvent.ACTION_DOWN) hub.live.down[hub.place(c)] = true else hub.live.down.remove(hub.place(c))
         if (c == Ctl.VIEW) hub.peek(e.action == KeyEvent.ACTION_DOWN)
         return true

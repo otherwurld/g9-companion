@@ -6,10 +6,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.PowerManager
+import android.os.SystemClock
+import android.text.format.DateFormat
+import android.widget.Toast
 import android.provider.Settings
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.otherwurld.g9.protocol.*
 import com.otherwurld.g9.ui.*
@@ -19,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.util.Date
 import java.util.concurrent.Executors
 
 class App : Application() {
@@ -58,11 +65,55 @@ class Hub(private val app: Context) : PadActions {
         Finish.entries.firstOrNull { it.name == prefs.getString(FINISH, null) }?.let { f -> state.update { it.copy(finish = f) } }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED); addAction(ALLOWED)
+            addAction(Intent.ACTION_SCREEN_ON)
         }
         ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { refresh() }
+            override fun onReceive(c: Context, i: Intent) {
+                if (i.action == Intent.ACTION_SCREEN_ON) return nudge()
+                if (i.action == UsbManager.ACTION_USB_DEVICE_DETACHED && IntentCompat.getParcelableExtra(i, UsbManager.EXTRA_DEVICE, UsbDevice::class.java)?.padMode() != null) left()
+                if (i.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) pressed()
+                refresh()
+            }
         }, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        state.update { it.copy(keepAwake = prefs.getBoolean(AWAKE, true), lastDrop = prefs.getString(DROP, null)) }
+        scope.launch { while (true) { delay(NUDGE_MS); nudge() } }
     }
+
+    private var lastPress = SystemClock.elapsedRealtime()
+    /** A button was pressed or the controller arrived, so it was awake just now. */
+    fun pressed() { lastPress = SystemClock.elapsedRealtime() }
+
+    private fun pad() = usb.deviceList.values.firstOrNull { it.padMode() != null }
+
+    /** Asks the controller a harmless question, because a silent one goes to sleep. Works without the app open. */
+    private fun nudge() {
+        if (!state.value.keepAwake || !app.getSystemService(PowerManager::class.java).isInteractive) return
+        val dev = pad()?.takeIf { it.padMode() == PadMode.ANDROID && usb.hasPermission(it) } ?: return
+        scope.launch(wire) {
+            val open = client
+            try {
+                if (open != null) open.ping() else UsbTransport.open(usb, dev)?.use { G9Client(it).ping() }
+            } catch (_: SecurityException) { } catch (_: IllegalArgumentException) { } // it left at this very moment
+        }
+    }
+
+    /** The controller has left USB. Changing its mode does that for a moment too, so wait before saying anything. */
+    private fun left() {
+        val quiet = (SystemClock.elapsedRealtime() - lastPress) / 60_000
+        val time = DateFormat.getTimeFormat(app).format(Date())
+        scope.launch {
+            delay(6_000)
+            if (pad() != null) return@launch
+            val note = dropNote(time, quiet, state.value.keepAwake)
+            prefs.edit().putString(DROP, note).apply()
+            state.update { it.copy(dropped = true, lastDrop = note) }
+            if (!visible && app.getSystemService(PowerManager::class.java).isInteractive)
+                Toast.makeText(app, "Controller asleep? Press Home on it once.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun awake(show: Boolean) = state.update { it.copy(awakePanel = show) }
+    override fun setKeepAwake(on: Boolean) { prefs.edit().putBoolean(AWAKE, on).apply(); state.update { it.copy(keepAwake = on) }; nudge() }
 
     var visible = false
         set(v) { field = v; if (v) {
@@ -83,6 +134,7 @@ class Hub(private val app: Context) : PadActions {
             openDevice = null
             scope.launch(wire) { transport?.close(); transport = null; client = null }
         }
+        if (dev != null) state.update { it.copy(dropped = false) }
         when {
             dev == null -> { asked = null; live.down.clear(); link(Link.NONE) }
             mode == PadMode.XBOX -> link(Link.XBOX)
@@ -256,6 +308,8 @@ class Hub(private val app: Context) : PadActions {
         const val FINISH = "finish"
         const val GESTURES = "gestures"
         const val TABLET = "tabletButtons"
+        const val AWAKE = "keepAwake"
+        const val DROP = "lastDrop"
         const val USED = "setupUsed"
         const val APPS = "apps"
         const val MOVED = "movedOffL5"

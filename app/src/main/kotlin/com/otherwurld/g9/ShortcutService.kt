@@ -67,6 +67,7 @@ class ShortcutService : AccessibilityService(), InputManager.InputDeviceListener
         val c = ctlOf(e.keyCode) ?: return false
         // Android can briefly not know a controller that was just plugged in, so that isn't remembered as a no.
         if (!(known[e.deviceId] ?: e.device?.let { d -> isG9(d).also { known[e.deviceId] = it } } ?: false)) return false
+        hub.pressed()
         if (!hub.state.value.shortcutsHear) hub.state.update { it.copy(shortcutsHear = true) }
         val down = e.action == KeyEvent.ACTION_DOWN
         if (c == Ctl.HOME && (tabletDown || down && hub.tabletButtons.isNotEmpty())) {

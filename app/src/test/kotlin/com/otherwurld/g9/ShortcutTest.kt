@@ -98,3 +98,10 @@ class ActionTest {
         assertEquals(255, b); assertEquals(255, stepBrightness(b, true))
     }
 }
+
+class AwakeTest {
+    @Test fun saysWhenItDroppedOff() {
+        assertEquals("Last dropped off at 8:12 PM, 10 minutes after the last button press. Keep awake was on.", dropNote("8:12 PM", 10, true))
+        assertTrue("less than a minute" in dropNote("8:12 PM", 0, false))
+    }
+}

@@ -55,7 +55,7 @@ class LivePad {
 fun Layer.shows(c: Ctl) = if (this == Layer.BACK) c.back != null || c in shoulders else c.back == null
 
 enum class Link(val label: String) {
-    NONE("Controller not connected"), NEEDS_PERMISSION("Allow USB access"), READING("Reading the controller"),
+    NONE("Not connected. If it's asleep, press Home on it."), NEEDS_PERMISSION("Allow USB access"), READING("Reading the controller"),
     READY("Connected"), XBOX("Xbox mode"), DS5("PS5 mode"), ERROR("Couldn't read the controller"),
 }
 
@@ -95,6 +95,13 @@ data class UiState(
     val triedSwitch: Boolean = false,
     /** The last thing a shortcut opened, and whether Android did it. */
     val lastShortcut: Pair<TabletAction, Boolean>? = null,
+    /** Talk to the controller now and then, so it doesn't fall asleep. */
+    val keepAwake: Boolean = true,
+    val awakePanel: Boolean = false,
+    /** It left USB by itself: asleep, unplugged or a loose connection. They look the same from here. */
+    val dropped: Boolean = false,
+    /** When that last happened, in words. */
+    val lastDrop: String? = null,
     /** The setup being looked at, which isn't on the controller until it is used. */
     val setup: Setup = Setup.DEFAULT,
     /** What a setup replaced, for Undo. */

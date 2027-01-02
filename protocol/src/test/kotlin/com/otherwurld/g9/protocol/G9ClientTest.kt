@@ -168,6 +168,11 @@ class G9ClientTest {
         assertFailsWith<G9Exception> { dead.readAll() }
     }
 
+    @Test fun pingChangesNothingAndNeverThrows() {
+        assertTrue(G9Client(FakeG9()).ping())
+        assertFalse(G9Client(object : Transport { override fun send(frame: ByteArray) = false; override fun receive(timeoutMs: Int) = null }).ping())
+    }
+
     @Test fun leavesLenovosSubmode() {
         pad.submode = 3; client.readAll(); assertEquals(1, pad.submode)
     }

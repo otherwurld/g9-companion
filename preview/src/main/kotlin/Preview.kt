@@ -35,6 +35,8 @@ private object NoActions : PadActions {
     override fun listApps() {}
     override fun guide(show: Boolean) {}
     override fun openAccessibility() {}
+    override fun awake(show: Boolean) {}
+    override fun setKeepAwake(on: Boolean) {}
     override fun openAppInfo() {}
     override fun connect() {}
     override fun update() {}
@@ -129,6 +131,13 @@ fun main(args: Array<String>) {
         val v = s.copy(layer = Layer.VIEW, shortcutsOn = true)
         val a = v.copy(shortcuts = defaultShortcuts + (Ctl.RS to TabletAction.OPEN_APP) + (Ctl.LS to TabletAction.BRIGHTER), apps = mapOf("RS" to AppEntry("x", "Artemis")))
         shot(out, "view-all", 1.5f, a); shot(out, "view-pick", 1.5f, a.copy(selected = Ctl.RS))
+        return
+    }
+    if (args.getOrNull(1) == "awake") {
+        val a = s.copy(page = Page.SETUPS, original = cfg, shortcutsOn = true, config = Setup.DEFAULT.on(cfg))
+        shot(out, "awake-page", 1.5f, a); shot(out, "awake-on", 1.5f, a.copy(awakePanel = true))
+        val d = a.copy(link = Link.NONE, dropped = true, lastDrop = dropNote("8:12 PM", 10, true))
+        shot(out, "awake-gone", 1.5f, d); shot(out, "awake-dropped", 1.5f, d.copy(awakePanel = true, shortcutsOn = false))
         return
     }
     if (args.getOrNull(1) == "update") {

@@ -108,6 +108,9 @@ class G9Client(private val io: Transport) {
         )
     } catch (_: G9Exception) { null }
 
+    /** Asks something that changes nothing, to see that the controller is there and give it something to do. */
+    fun ping(): Boolean = try { ask(Frames.submodeRead, "mode", tries = 1, parse = framed(7, 8, 2, 7)); true } catch (_: G9Exception) { false }
+
     fun readAll(): ReadResult {
         val info = info()
         // Lenovo's app leaves a sub-mode that floods this channel and drops short Home presses.

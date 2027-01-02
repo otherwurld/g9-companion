@@ -73,6 +73,9 @@ interface PadActions {
     /** Shows or hides the steps for turning shortcuts on. */
     fun guide(show: Boolean)
     fun openAccessibility()
+    /** Shows or hides the panel about the controller falling asleep. */
+    fun awake(show: Boolean)
+    fun setKeepAwake(on: Boolean)
     /** Where Android hides the switch that lets an app from outside the Play Store use Accessibility. */
     fun openAppInfo()
     fun connect()
@@ -154,8 +157,13 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     if (page == Page.SETUPS) {
                         val can = s.link == Link.READY && !s.busy && s.original != null && s.original != s.config
-                        Box(Modifier.height(52.dp).clip(CircleShape).background(Ink.panel).clickable(can, role = Role.Button) { act.restore() }.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                            T("Put back my original settings", Type.label, color = if (can) Ink.text else Ink.faint, lines = 1)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.height(52.dp).clip(CircleShape).background(Ink.panel).clickable(can, role = Role.Button) { act.restore() }.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                                T("Put back my original settings", Type.label, color = if (can) Ink.text else Ink.faint, lines = 1)
+                            }
+                            Box(Modifier.height(52.dp).clip(CircleShape).background(Ink.panel).clickable(role = Role.Button) { act.awake(true) }.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                                T(if (s.keepAwake) "Keep awake: on" else "Keep awake: off", Type.label, lines = 1)
+                            }
                         }
                     } else if (page == Page.TUNE) Switch(tunable, s.selected, { if (it == Ctl.DPAD) it.cap else it.full }, act::select)
                     else Switch(Layer.entries, s.layer, { it.label }, act::show)
@@ -163,7 +171,7 @@ fun ControllerPage(s: UiState, live: LivePad, act: PadActions, modifier: Modifie
             }
             FinishSwitch(s.finish, act::setFinish, Modifier.align(Alignment.CenterEnd))
         }
-        if (s.guide) ShortcutGuide(s, act)
+        if (s.guide) ShortcutGuide(s, act) else if (s.awakePanel) AwakePanel(s, act)
     }
 }
 
