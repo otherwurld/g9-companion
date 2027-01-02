@@ -109,7 +109,7 @@ class Updater(private val app: Context, private val scope: CoroutineScope) {
     }
 
     private companion object {
-        const val LATEST = "https://api.github.com/repos/otherwurld/g9-companion/releases/latest"
+        const val LATEST = "https://api.github.com/repos/otherwurld/padaway/releases/latest"
         const val AN_HOUR = 3_600_000L
     }
 }
