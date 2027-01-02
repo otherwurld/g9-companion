@@ -61,9 +61,11 @@ private fun LivePad.demo(c: Ctl?) {
 }
 
 /** Every state of the controller page, for the clickable web preview. Slow, so it can be split in parts. */
-private fun tour(out: File, cfg: G9Config, part: Int, parts: Int, setupsOnly: Boolean) {
+private fun tour(out: File, before: G9Config, part: Int, parts: Int, setupsOnly: Boolean) {
     var n = 0
-    var s by mutableStateOf(UiState(link = Link.READY, config = cfg))
+    // As it is for someone who has just opened the app and turned shortcuts on.
+    val cfg = Setup.DEFAULT.on(before.copy(back = before.back - BackButton.L5 - BackButton.R5))
+    var s by mutableStateOf(UiState(link = Link.READY, config = cfg, original = before, shortcutsOn = true, shortcutsHear = true))
     val live = LivePad()
     val scene = ImageComposeScene(1920, 1200, Density(1.5f)) {
         CompositionLocalProvider(LocalFont provides barlow) {
@@ -83,6 +85,11 @@ private fun tour(out: File, cfg: G9Config, part: Int, parts: Int, setupsOnly: Bo
         live.demo(null)
         s = s.copy(finish = f, layer = Layer.FRONT, selected = null, page = Page.SETUPS, setup = p)
         save("${f.name.substringBefore("_")}-SETUPS-${p.name}")
+    }
+    if (part == 0) {
+        s = s.copy(finish = Finish.DARK_SILVER, page = Page.SETUPS, setup = Setup.DEFAULT, guide = true, shortcutsOn = false)
+        save("DARK-GUIDE-1")
+        s = s.copy(guide = false, shortcutsOn = true)
     }
     if (!setupsOnly) for (f in Finish.entries) for ((name, l, c) in views) {
         if (n++ % parts != part) continue
