@@ -8,7 +8,7 @@ Button, stick and trigger settings are stored in the controller itself. It is un
 
 ![The Setups page, with the Default setup on](docs/screenshots/setups.webp)
 
-The pictures on this page are the app's own screens as of version 0.1.17, drawn on a computer with example settings. They are not photos of a tablet.
+The pictures on this page are the app's own screens as of version 0.1.18, drawn on a computer with example settings. They are not photos of a tablet.
 
 ## What it does
 
@@ -34,7 +34,7 @@ Hold View and press another button to control Android. You choose what LB, RB, A
 |---|---|
 | ![Each View shortcut beside its button](docs/screenshots/shortcuts.webp) | ![The list of things View and LB can do](docs/screenshots/shortcut-actions.webp) |
 
-A shortcut can open recent apps, notifications, quick settings, the home screen, the last app or an app you choose. It can also go back, close the app, take a screenshot, play or pause, mute, change the volume or brightness, lock the screen, or open the power menu.
+A shortcut can open recent apps, notifications, quick settings, the home screen, the last app or an app you choose. It can also go back, close the app, take a screenshot, play or pause, mute, change the volume or brightness, lock the screen, open the power menu, or turn the controller's lights off and on.
 
 The game still receives the View press itself.
 
@@ -45,6 +45,12 @@ Set where each stick and trigger starts to count and where it counts as fully pr
 | Stick | Trigger |
 |---|---|
 | ![The left stick's dead zone and full tilt](docs/screenshots/stick.webp) | ![The right trigger's range and quick trigger switch](docs/screenshots/trigger.webp) |
+
+### Night mode
+
+Turn the controller's lights off at a time you choose and back on in the morning, even while PadAway is closed. **Lights** in the bottom left corner turns them off or on with one tap. A tap lasts until the schedule next changes the lights. You can also put **Controller lights** on a View shortcut or the tablet button.
+
+![Night mode, with the lights off from 10 PM to 7 AM](docs/screenshots/night-mode.webp)
 
 ## What's supported
 
@@ -61,14 +67,15 @@ Set where each stick and trigger starts to count and where it counts as fully pr
 
 ### Features
 
-| Feature | Status in 0.1.17 |
+| Feature | Status in 0.1.18 |
 |---|---|
 | Recent apps and the pull-down menu from the controller | Working on a tablet |
 | The other shortcuts | Built, not all tried on a tablet yet |
 | Setups, back buttons, sticks, triggers and D-pad | Built, and tested against a simulated controller |
 | Updating from inside the app | Built |
 | Keep awake | Built, but not yet tested on a controller. It checks in every 3 minutes so the controller doesn't fall asleep. Each time the controller reconnects, open PadAway once for it to work again |
-| Lights | Only the colour that comes with a setup |
+| Night mode | Built, and tested against a simulated controller, but not yet on a real one. The Home light may stay faintly lit, because it has no off. Each time the controller reconnects, open PadAway once for it to work again |
+| Light colours | Only the colour that comes with a setup |
 | Vibration, making macros, saving your own profiles | Not in the app yet |
 
 If the controller falls asleep, try one short press of Home before you unplug it.
@@ -91,6 +98,7 @@ The app looks for the newest release when it opens and offers to install it. Dra
 - **USB access**, to read and change the controller's settings.
 - **Accessibility**, for the shortcuts. The service sees button presses and which app is open. It is optional.
 - **Changing system settings**, only if you use a brightness shortcut.
+- **Alarms**, to change the lights on time. Android allows this without asking.
 - **Internet and installing apps**, to update itself from this page's releases.
 
 ## Layout
